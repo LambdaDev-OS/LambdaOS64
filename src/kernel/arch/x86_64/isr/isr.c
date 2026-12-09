@@ -1,0 +1,91 @@
+#include <stdint.h>
+#include <ports.h>
+#include <idt.h>
+#include <vga.h>
+#include <colors.h>
+#include <isr.h>
+#include <panic.h>
+#include <pit.h>
+#include <kprint.h>
+
+static isr_handler_t interrupt_handlers[256] = { 0 };
+
+void register_interrupt_handler(uint8_t n, isr_handler_t handler) {
+    interrupt_handlers[n] = handler;
+}
+
+void isr_install(void) {
+    uint8_t mask = inb(0x21);
+
+    mask &= ~(1 << 0);
+    mask &= ~(1 << 1);
+
+    outb(0x21, mask);
+
+    register_interrupt_handler(33, irq1_handler);
+    register_interrupt_handler(32, irq0_handler);
+    register_interrupt_handler(46, ata_primary_irq_handler);
+}
+
+void isr_common_handler(uint64_t vector, uint64_t error_code, void* frame_ptr_raw) {
+    struct raw_isr_frame* r = (struct raw_isr_frame*)frame_ptr_raw;
+
+    struct isr_frame f;
+
+    for (int i = 0; i < 15; i++) {
+        f.regs[i] = r->regs[i];
+    }
+
+    f.error_code = r->error_code;
+    f.vector     = r->vector;
+    f.rip        = r->rip;
+    f.cs         = r->cs;
+    f.rflags     = r->rflags;
+
+    f.rsp = 0;
+    f.ss  = 0;
+
+    if ((r->cs & 3) == 3) {
+        f.rsp = r->rsp;
+        f.ss = r->ss;
+    }
+
+    if (vector == 0) {
+        panic_ex("DIVIDE ERROR", vector, error_code, &f);
+    }
+
+    if (vector == 13) {
+        panic_ex("GENERAL PROTECTION FAULT", vector, error_code, &f);
+    }
+
+    if (vector == 14) {
+        panic_ex("PAGE FAULT", vector, error_code, &f);
+    }
+
+    if (vector == 6) {
+        panic_ex("INVALID OPCODE", vector, error_code, &f);
+    }
+
+    if (vector == 8) {
+        panic_ex("DOUBLE FAULT", vector, error_code, &f);
+    }
+
+    if (vector >= 0x20 && vector <= 0x2F) {
+        if (vector >= 0x28) {
+            outb(0xA0, 0x20);
+        }
+
+        outb(0x20, 0x20);
+    }
+
+    if (interrupt_handlers[vector]) {
+        interrupt_handlers[vector]();
+    } else {
+        panic_ex("UNHANDLED INTERRUPT", vector, error_code, &f);
+        return;
+    }
+}
+
+void enable_interrupts() {
+    asm volatile ("sti");
+}
