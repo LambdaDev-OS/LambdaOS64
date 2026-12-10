@@ -15,8 +15,7 @@
 #include <block.h>
 
 block_device_t boot_disk;
-
-static block_device_t rom_disk;
+block_device_t rom_disk;
 
 int g_use_usb = 0;
 int g_use_ahci = 0;

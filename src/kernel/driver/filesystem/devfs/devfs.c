@@ -1,3 +1,4 @@
+#include "rom.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -218,6 +219,7 @@ void devfs_init(void) {
     tty_init();
 
     devfs_register_block_device(boot_disk.name, &boot_disk);
+    rom_init();
 
     int found = partition_scan(&boot_disk, boot_disk.name);
 

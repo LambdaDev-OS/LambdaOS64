@@ -33,3 +33,4 @@ bool atapi_detect_device(ata_channel_t *channel, uint8_t drive);
 bool atapi_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t identify[256]);
 bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive);
 bool atapi_read_blocks(atapi_device_t *device, uint32_t lba, uint32_t count, void *buffer);
+bool atapi_read_capacity(atapi_device_t *device, uint32_t *sector_size, uint32_t *sector_count);
