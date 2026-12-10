@@ -49,6 +49,7 @@ iso_tool:
 		LambdaISO/src/eltorito.c \
 		LambdaISO/src/partition.c \
 		LambdaISO/src/stage2.c \
+		LambdaISO/src/format.c \
 		-o build/lambdaiso
 
 uefi_boot:
