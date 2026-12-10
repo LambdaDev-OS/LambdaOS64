@@ -51,6 +51,7 @@ start:
     cmp bp, 0x68
     jl .read_loop
 
+    ; hlt
     jmp 0x0800:0x0000
 
 times 0x80 - ($ - $$) db 0

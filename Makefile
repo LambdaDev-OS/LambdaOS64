@@ -21,12 +21,14 @@ KERNEL_LINK_FILES = build/kernel/object/start.o build/kernel/object/kernel.o bui
 	
 
 prepare:
-	@mkdir -p build/iso
-	@mkdir -p build/kernel/object
-	@mkdir -p build/bootloader/object
+	mkdir -p build/iso/boot
+	mkdir -p build/iso/EFI/BOOT
+	mkdir -p build/kernel/object
+	mkdir -p build/bootloader/object
 
 bootloader:
 	@echo "Compiling bootloader..."
+	@nasm -f bin src/bootloader/stage1.asm -o build/stage1.bin
 	@nasm -f bin src/bootloader/stage2.asm -o build/stage2.bin
 
 	@echo "Writing Bootloader into Image..."
@@ -34,6 +36,20 @@ bootloader:
 	@sudo dd if=build/stage1.bin of=build/fat.img bs=446 count=1 conv=notrunc
 	@sudo dd if=build/stage2.bin of=build/fat.img bs=512 seek=3 conv=notrunc
 	
+iso:
+	dd if=build/stage1.bin of=build/boot.img bs=446 count=1 conv=notrunc
+	build/lambdaiso build/LambdaOS64.iso LAMBDAOS64 README.TXT
+	build/lambdaiso catalog build/LambdaOS64.iso 24 25
+	build/lambdaiso bootimage build/LambdaOS64.iso build/boot.img 25
+
+iso_tool:	
+	gcc -std=c11 -Wall -Wextra -O2 \
+		LambdaISO/src/main.c \
+		LambdaISO/src/iso9660.c \
+		LambdaISO/src/mbr.c \
+		LambdaISO/src/eltorito.c \
+		-o build/lambdaiso
+
 uefi_boot:
 	@echo "Compiling UEFI Bootloader"
 
@@ -48,7 +64,7 @@ uefi_boot:
 	  build/bootloader/object/efi.o \
 	  build/bootloader/object/gopefi.o \
 	  build/bootloader/object/string.o \
-	  build/bootloader/uefi_fs.o \
+	  build/bootloader/object/uefi_fs.o
 	  -o build/BOOTX64.EFI
 
 

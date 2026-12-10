@@ -1,5 +1,3 @@
-// Opsec Level: Unter das OS!!!
-
 #include <vfs.h>
 #include <dma.h>
 #include <pci.h>
