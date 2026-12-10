@@ -236,6 +236,62 @@ static void atapi_build_read12(uint16_t packet[6], uint32_t lba, uint32_t count)
     }
 }
 
+static bool atapi_get_data_phase(ata_channel_t *channel, uint8_t *reason, uint16_t *byte_count) {
+    uint16_t io = channel->io_base;
+    uint8_t status;
+
+    if (!atapi_wait(channel, &status)) {
+        return false;
+    }
+
+    if (status & ATA_SR_ERR) {
+        return false;
+    }
+
+    if (!(status & ATA_SR_DRQ)) {
+        return false;
+    }
+
+    *reason = inb(io + ATA_REG_SECCOUNT);
+
+    *byte_count = (uint16_t)inb(io + ATA_REG_LBA_MID);
+    *byte_count |= (uint16_t)inb(io + ATA_REG_LBA_HIGH) << 8;
+
+    return true;
+}
+
+static bool atapi_read_data_phase(ata_channel_t *channel, uint8_t *buffer, uint32_t capacity, uint32_t *bytes_read) {
+    uint8_t reason;
+    uint16_t byte_count;
+
+    if (!atapi_get_data_phase(channel, &reason, &byte_count)) {
+        return false;
+    }
+
+    if ((reason & 0x03) != 0x02) {
+        return false;
+    }
+
+    if (byte_count == 0 || byte_count > capacity) {
+        return false;
+    }
+
+    uint16_t io = channel->io_base;
+
+    for (uint32_t i = 0; i < byte_count; i += 2) {
+        uint16_t word = inw(io + ATA_REG_DATA);
+
+        buffer[i] = (uint8_t)word;
+
+        if (i + 1 < byte_count) {
+            buffer[i + 1] = (uint8_t)(word >> 8);
+        }
+    }
+
+    *bytes_read = byte_count;
+    return true;
+}
+
 static bool atapi_send_packet(ata_channel_t *channel, uint8_t drive, const uint16_t packet[6]) {
     uint16_t io = channel->io_base;
     uint8_t status;
@@ -272,12 +328,42 @@ static bool atapi_send_packet(ata_channel_t *channel, uint8_t drive, const uint1
     return true;
 }
 
-bool atapi_read_blocks(atapi_device_t *device, uint32_t lba, uint32_t count, void *buffer) {
+bool atapi_read_blocks(atapi_device_t *device,uint32_t lba, uint32_t count, void *buffer) {
     if (!device || !device->present || !device->channel || !buffer || count == 0) {
         return false;
     }
 
-    return false;
+    if (count > UINT32_MAX / 2048) {
+        return false;
+    }
+
+    uint16_t packet[6];
+    atapi_build_read12(packet, lba, count);
+
+    if (!atapi_send_packet(device->channel, device->drive, packet)) {
+        return false;
+    }
+
+    uint32_t total = count * 2048;
+    uint32_t offset = 0;
+
+    while (offset < total) {
+        uint32_t bytes_read = 0;
+
+        if (!atapi_read_data_phase(device->channel, (uint8_t *)buffer + offset, total - offset, &bytes_read)) {
+            return false;
+        }
+
+        offset += bytes_read;
+    }
+
+    uint8_t status;
+
+    if (!atapi_wait(device->channel, &status)) {
+        return false;
+    }
+
+    return !(status & ATA_SR_ERR) && !(status & ATA_SR_DRQ);
 }
 
 void atapi_init(void) {
