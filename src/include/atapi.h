@@ -15,7 +15,7 @@
 #define ATA_REG_FEATURES 0x01
 #define ATA_CMD_IDENTIFY       0xEC
 #define ATA_CMD_IDENTIFY_PACKET 0xA1
-
+#define ATA_SR_DRQ 0x08
 #define ATA_SR_BSY 0x80
 #define ATA_SR_ERR 0x01
 
@@ -25,8 +25,11 @@ typedef struct {
     uint8_t present;
 } atapi_device_t;
 
+extern atapi_device_t atapi_cdrom;
+
 void atapi_init(void);
 
 bool atapi_detect_device(ata_channel_t *channel, uint8_t drive);
 bool atapi_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t identify[256]);
 bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive);
+bool atapi_read_blocks(atapi_device_t *device, uint32_t lba, uint32_t count, void *buffer);

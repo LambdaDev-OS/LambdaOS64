@@ -18,7 +18,7 @@ KERNEL_LINK_FILES = build/kernel/object/start.o build/kernel/object/kernel.o bui
 	build/kernel/object/sched.o build/kernel/object/find_part.o build/kernel/object/shell.o build/kernel/object/partition.o build/kernel/object/irq15.o \
 	build/kernel/object/fs_detect.o build/kernel/object/logs.o build/kernel/object/block.o build/kernel/object/irq14.o build/kernel/object/irq1.o \
 	build/kernel/object/usr.o build/kernel/object/page_fault.o build/kernel/object/hhdm.o build/kernel/object/entry_asm.o build/kernel/object/fd.o \
-	build/kernel/object/atapi.o
+	build/kernel/object/atapi.o build/kernel/object/rom.o
 	
 
 prepare:
@@ -152,6 +152,7 @@ kernel:
 	x86_64-elf-gcc $(CFLAGS) -c src/kernel/driver/fd/fd.c -o build/kernel/object/fd.o
 	x86_64-elf-gcc $(CFLAGS) -c src/kernel/arch/x86_64/irq/irq15.c -o build/kernel/object/irq15.o
 	x86_64-elf-gcc $(CFLAGS) -c src/kernel/driver/atapi/atapi.c -o build/kernel/object/atapi.o
+	x86_64-elf-gcc $(CFLAGS) -c src/kernel/driver/rom/rom.c -o build/kernel/object/rom.o
 
 	@echo "Compiling Kernel..."
 
