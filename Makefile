@@ -99,11 +99,6 @@ bootloader:
 	@echo "Compiling bootloader..."
 	@nasm -f bin src/bootloader/stage1.asm -o build/stage1.bin
 	@nasm -f bin src/bootloader/stage2.asm -o build/stage2.bin
-
-	@echo "Writing Bootloader into Image..."
-
-	@sudo dd if=build/stage1.bin of=build/fat.img bs=446 count=1 conv=notrunc
-	@sudo dd if=build/stage2.bin of=build/fat.img bs=512 seek=3 conv=notrunc
 	
 iso:
 	dd if=build/stage1.bin of=build/boot.img bs=446 count=1 conv=notrunc
@@ -160,6 +155,9 @@ fat:
 	  ls -l /mnt; \
 	  sudo umount /mnt; \
 	  sudo losetup -d $$LOOP; }
+
+	sudo dd if=build/stage1.bin of=build/fat.img bs=446 count=1 conv=notrunc
+	sudo dd if=build/stage2.bin of=build/fat.img bs=512 seek=3 conv=notrunc
 
 config:
 	bash config.sh
