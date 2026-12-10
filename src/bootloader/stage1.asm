@@ -3,63 +3,102 @@ org 0x7C00
 
 start:
     cli
+    cld
+
     xor ax, ax
-    mov ax, 0x07C0
     mov ds, ax
     mov es, ax
     mov ss, ax
     mov sp, 0x7C00
 
-    mov [0x7C80], dl
-    mov si, 0x0081
+    mov [boot_drive], dl
+
+    mov si, msg
 
 .print:
     lodsb
-    cmp al, 0
-    je .print_done
+    test al, al
+    jz .load_stage2
+
     mov ah, 0x0E
     mov bh, 0
     mov bl, 2
     int 0x10
+
     jmp .print
 
-.print_done:
-    mov ax, 0x0800
-    mov es, ax
-    xor bx, bx
-    xor bp, bp
+.load_stage2:
+    mov byte [dap], 0x10
+    mov byte [dap + 1], 0
 
-.read_loop:
-    mov byte [0x0200], 0x10
-    mov byte [0x0201], 0x00
-    mov word [0x0202], 1
-    mov [0x0204], bx
-    mov [0x0206], es
-    mov ax, bp
-    add ax, 3
-    mov [0x0208], ax
-    mov word [0x020A], 0
-    mov dword [0x020C], 0
+    mov word [dap + 4], 0x0000
+    mov word [dap + 6], 0x0800
 
+    mov dword [dap + 12], 0
+
+    mov dl, [boot_drive]
+
+    cmp dl, 0x80
+    jae .hard_disk
+
+.cdrom:
+    mov word [dap + 2], 2
+    mov dword [dap + 8], 3
+
+    jmp .read
+
+.hard_disk:
+    mov word [dap + 2], 5
+    mov dword [dap + 8], 3
+
+.read:
+    mov si, dap
+    mov dl, [boot_drive]
     mov ah, 0x42
-    mov [0x7C80], dl
-    mov si, 0x0200
     int 0x13
 
-    add bx, 0x0200
-    inc bp
-    cmp bp, 0x68
-    jl .read_loop
+    jc disk_error
 
-    ; hlt
+    mov ax, 0x0800
+    mov ds, ax
+    mov es, ax
+
     jmp 0x0800:0x0000
 
-times 0x80 - ($ - $$) db 0
-db 0
+disk_error:
+    xor ax, ax
+    mov ds, ax
+    mov si, error_msg
+
+.error_print:
+    lodsb
+    test al, al
+    jz .halt
+
+    mov ah, 0x0E
+    mov bh, 0
+    int 0x10
+
+    jmp .error_print
+
+.halt:
+    cli
+    hlt
+    jmp .halt
+
+boot_drive:
+    db 0
+
+dap:
+    times 16 db 0
+
 msg:
-    db "Welcome to LambdaOS64!", 0x0D, 0x0A, 0x0D, 0x0A, 0
-    db "r", 0x0D, 0x0A, 0x0D, 0x0A, 0
+    db "Welcome to LambdaOS64!", 0x0D, 0x0A, 0
+
+error_msg:
+    db "Stage2 read error!", 0x0D, 0
 
 times 0x1B8 - ($ - $$) db 0
+
 dd 0xC25877E2
 dw 0

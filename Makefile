@@ -38,9 +38,8 @@ bootloader:
 	
 iso:
 	dd if=build/stage1.bin of=build/boot.img bs=446 count=1 conv=notrunc
-	build/lambdaiso build/LambdaOS64.iso LAMBDAOS64 README.TXT
-	build/lambdaiso catalog build/LambdaOS64.iso 24 25
-	build/lambdaiso bootimage build/LambdaOS64.iso build/boot.img 25
+
+	build/lambdaiso build/lambdaos.iso LAMBDAOS64 README.TXT --bootloader build/stage1.bin --bootimage build/boot.img --stage2 build/stage2.bin --stage2-lba 3 --catalog-lba 24 --boot-lba 25 -p1:FAT32:64M:LAMBDAOS64 -p2:FAT12:16M:LAMBDABOOT
 
 iso_tool:	
 	gcc -std=c11 -Wall -Wextra -O2 \
@@ -49,6 +48,7 @@ iso_tool:
 		LambdaISO/src/mbr.c \
 		LambdaISO/src/eltorito.c \
 		LambdaISO/src/partition.c \
+		LambdaISO/src/stage2.c \
 		-o build/lambdaiso
 
 uefi_boot:

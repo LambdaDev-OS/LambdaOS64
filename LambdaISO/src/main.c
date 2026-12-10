@@ -6,6 +6,7 @@
 #include "iso9660.h"
 #include "mbr.h"
 #include "eltorito.h"
+#include "stage2.h"
 #include "partition.h"
 
 static int parse_u32(const char *text, uint32_t *value) {
@@ -34,7 +35,6 @@ static int get_file_size(const char *path, uint64_t *size) {
     }
 
     long result = ftell(f);
-
     fclose(f);
 
     if (result < 0) {
@@ -62,7 +62,10 @@ static int parse_partition_option(PartitionTable *table, char *argument) {
     char *end;
     long index = strtol(index_text, &end, 10);
 
-    if (*index_text == '\0' || *end != '\0' || index != table->count + 1 || index > MAX_PARTITIONS) {
+    if (*index_text == '\0' ||
+        *end != '\0' ||
+        index != table->count + 1 ||
+        index > MAX_PARTITIONS) {
         return 1;
     }
 
@@ -96,19 +99,17 @@ static int parse_partition_option(PartitionTable *table, char *argument) {
 int main(int argc, char **argv) {
     const char *bootloader = NULL;
     const char *bootimage = NULL;
+    const char *stage2_path = NULL;
 
     uint32_t catalog_lba = 24;
     uint32_t boot_lba = 25;
+    uint32_t stage2_lba = 3;
 
     PartitionTable table;
     partition_init(&table);
 
     if (argc < 4) {
-        fprintf(stderr,
-            "Usage: lambdaiso <output.iso> <volume> <input-file> "
-            "[--bootloader FILE] [--bootimage FILE] "
-            "[--catalog-lba LBA] [--boot-lba LBA] "
-            "[-p1:FS:SIZE ...]\n");
+        fprintf(stderr, "Usage: lambdaiso <output.iso> <volume> <input-file> " "[--bootloader FILE] [--bootimage FILE] " "[--stage2 FILE] [--stage2-lba LBA] " "[--catalog-lba LBA] [--boot-lba LBA] " "[-p1:FS:SIZE:LABEL ...]\n");
         return 1;
     }
 
@@ -118,30 +119,52 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "--bootloader requires a file\n");
                 return 1;
             }
+
             bootloader = argv[i];
+
         } else if (strcmp(argv[i], "--bootimage") == 0) {
             if (++i >= argc) {
                 fprintf(stderr, "--bootimage requires a file\n");
                 return 1;
             }
+
             bootimage = argv[i];
+
+        } else if (strcmp(argv[i], "--stage2") == 0) {
+            if (++i >= argc) {
+                fprintf(stderr, "--stage2 requires a file\n");
+                return 1;
+            }
+
+            stage2_path = argv[i];
+
+        } else if (strcmp(argv[i], "--stage2-lba") == 0) {
+            if (++i >= argc ||
+                parse_u32(argv[i], &stage2_lba) != 0) {
+                fprintf(stderr, "Invalid Stage2 LBA\n");
+                return 1;
+            }
+
         } else if (strcmp(argv[i], "--catalog-lba") == 0) {
             if (++i >= argc ||
                 parse_u32(argv[i], &catalog_lba) != 0) {
                 fprintf(stderr, "Invalid catalog LBA\n");
                 return 1;
             }
+
         } else if (strcmp(argv[i], "--boot-lba") == 0) {
             if (++i >= argc ||
                 parse_u32(argv[i], &boot_lba) != 0) {
                 fprintf(stderr, "Invalid boot LBA\n");
                 return 1;
             }
+
         } else if (strncmp(argv[i], "-p", 2) == 0) {
             if (parse_partition_option(&table, argv[i]) != 0) {
                 fprintf(stderr, "Invalid partition option\n");
                 return 1;
             }
+
         } else {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
             return 1;
@@ -155,6 +178,13 @@ int main(int argc, char **argv) {
 
     if (iso_create(argv[1], argv[2], argv[3]) != 0) {
         return 1;
+    }
+
+    if (stage2_path != NULL) {
+        if (stage2_write(argv[1], stage2_path, stage2_lba) != 0) {
+            fprintf(stderr, "Failed to write Stage2.\n");
+            return 1;
+        }
     }
 
     if (bootimage != NULL) {
@@ -190,5 +220,6 @@ int main(int argc, char **argv) {
     }
 
     printf("LambdaISO created successfully: %s\n", argv[1]);
+
     return 0;
 }
