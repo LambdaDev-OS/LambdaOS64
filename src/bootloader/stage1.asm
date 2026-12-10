@@ -38,16 +38,23 @@ start:
 
     mov dl, [boot_drive]
 
-    cmp dl, 0x80
-    jae .hard_disk
+    mov si, 0x0600
+    mov word [si], 0x1A
+    mov ah, 0x48
+    int 0x13
+    jc .hard_disk
+    cmp word [0x0618], 2048     ; CD hat 2048-Byte-Sektoren
+    jne .hard_disk
 
 .cdrom:
+    mov byte [boot_media_flag], 1
     mov word [dap + 2], 2
     mov dword [dap + 8], 3
 
     jmp .read
 
 .hard_disk:
+    mov byte [boot_media_flag], 0
     mov word [dap + 2], 5
     mov dword [dap + 8], 3
 
@@ -58,6 +65,8 @@ start:
     int 0x13
 
     jc disk_error
+
+    mov dh, [boot_media_flag]
 
     mov ax, 0x0800
     mov ds, ax
@@ -86,17 +95,12 @@ disk_error:
     hlt
     jmp .halt
 
-boot_drive:
-    db 0
+boot_drive: db 0
+boot_media_flag: db 0
+dap: times 16 db 0
 
-dap:
-    times 16 db 0
-
-msg:
-    db "Welcome to LambdaOS64!", 0x0D, 0x0A, 0
-
-error_msg:
-    db "Stage2 read error!", 0x0D, 0
+msg: db "Welcome to LambdaOS64!", 0x0D, 0x0A, 0
+error_msg: db "Stage2 read error!", 0x0D, 0
 
 times 0x1B8 - ($ - $$) db 0
 

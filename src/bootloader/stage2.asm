@@ -30,12 +30,13 @@ HIGH_PT_ADDR equ 0x75000
 USER_PT_ADDR equ 0x76000
 
 KERNEL_ELF_BUFFER equ 0x80000
+CD_BOUNCE equ 0x6800      ; 2048 Byte, 0x6800-0x6FFF
 
 ; FAT
 FAT12_BPB equ 0x4000
 FAT_ROOT_BUF       equ 0x4500
 FAT_BUF equ 0x5000
-
+MBR_BUFFER equ 0x6200
 
 [org 0]
 [bits 16]
@@ -44,13 +45,16 @@ start:
     cli
     cld
 
-    mov si, msg
-    call print
-
     mov [cs:boot_drive], dl
+    mov [cs:boot_media], dh
 
     mov ax, cs
     mov ds, ax
+
+    mov si, msg
+    call print
+
+    call detect_media          ; CD oder Festplatte?
 
     call get_e820
     call get_fb_info
@@ -58,6 +62,15 @@ start:
     call get_fb_mode_info
     call set_fb_mode
     ; call set_text_mode
+
+    ; MBR von Sektor 0 nach 0x0000:0x7C00 laden
+    xor ax, ax
+    mov es, ax
+    mov bx, 0x7C00
+    xor eax, eax
+    mov cx, 1
+    call disk_read_512
+
     call init_boot_info
     call fat12_find_partition
     call save_boot_partition_lba
@@ -73,28 +86,137 @@ start:
 
 ; Print
 
+detect_media:
+    xor ax, ax
+    mov ds, ax
+    mov si, 0x0600
+    mov word [si], 0x1A
+    mov dl, [cs:boot_drive]
+    mov ah, 0x48               ; Laufwerksparameter
+    int 0x13
+    mov byte [cs:boot_media], 0
+    jc .done
+    cmp word [0x0618], 2048    ; Bytes pro Sektor
+    jne .done
+    mov byte [cs:boot_media], 1
+.done:
+    mov ax, cs
+    mov ds, ax
+    ret
+
+; EAX = LBA (512-Byte-Sektoren), CX = Anzahl, ES:BX = Ziel
+disk_read_512:
+    pushad
+    push ds
+    push es
+
+    push cs
+    pop ds                      ; EAX nicht anfassen!
+
+    mov [disk_lba], eax
+    mov [disk_count], cx
+    mov [disk_dest_off], bx
+    mov [disk_dest_seg], es
+
+    test cx, cx
+    jz .success
+
+    cmp byte [boot_media], 1
+    je .cd_loop
+
+.hdd:
+    mov [DAP_FAT + 2], cx
+    mov [DAP_FAT + 4], bx
+    mov [DAP_FAT + 6], es
+    mov [DAP_FAT + 8], eax
+    mov si, DAP_FAT
+    mov dl, [boot_drive]
+    mov ah, 0x42
+    int 0x13
+    jc .error
+    jmp .success
+
+.cd_loop:
+    mov eax, [disk_lba]
+    mov dx, ax
+    and dx, 3
+    shl dx, 9
+    mov [disk_subsector], dx
+    shr eax, 2                  ; 512er-LBA -> 2048er-LBA
+
+    mov word [DAP_CD + 2], 1
+    mov [DAP_CD + 8], eax
+    mov si, DAP_CD
+    mov dl, [boot_drive]
+    mov ah, 0x42
+    int 0x13
+    jc .error
+
+    mov si, CD_BOUNCE
+    add si, [disk_subsector]
+    mov es, [disk_dest_seg]
+    mov di, [disk_dest_off]
+
+    push ds
+    xor ax, ax
+    mov ds, ax
+    mov cx, 256
+    cld
+    rep movsw
+    pop ds
+
+    inc dword [disk_lba]
+    add word [disk_dest_off], 512
+    dec word [disk_count]
+    jnz .cd_loop
+
+.success:
+    clc
+    jmp .done
+
+.error:
+    mov [fat_disk_error], ah
+    stc
+
+.done:
+    pop es
+    pop ds
+    popad
+    ret
+
 fat12_open:
     push ax
-    push dx
-    push si
+    push bx
+    push cx
+    push eax
     push es
 
     xor ax, ax
     mov es, ax
 
-    mov si, DAP_FAT
-    mov ah, 0x42
-    int 0x13
+    mov eax, [DAP_FAT + 8]
+    mov cx, [DAP_FAT + 2]
+    mov bx, FAT12_BPB
+
+    call disk_read_512
 
     jc .error
 
     pop es
-    pop si
-    pop dx
+    pop eax
+    pop cx
+    pop bx
     pop ax
+    clc
     ret
 
 .error:
+    pop es
+    pop eax
+    pop cx
+    pop bx
+    pop ax
+
     mov si, msg_fat_error
     call print
 
@@ -219,7 +341,6 @@ fat12_parse_bpb:
 
     mov [fat_root_start], eax
 
-    ; root_sectors = (root_entries * 32 + bytes_per_sector - 1) / bytes_per_sector
     movzx eax, word [fat_root_entries]
     shl eax, 5
 
@@ -244,39 +365,28 @@ fat12_parse_bpb:
     ret
 
 fat12_read_root:
-    push ax
-    push dx
-    push si
+    push eax
+    push bx
+    push cx
     push es
 
-    xor ax, ax
+    mov ax, 0x1000
     mov es, ax
-
-    mov ax, [fat_root_sectors]
-    mov [DAP_FAT + 2], ax
-    mov word [DAP_FAT + 4], 0
-    mov word [DAP_FAT + 6], 0x1000
-
+    xor bx, bx
+    mov cx, [fat_root_sectors]
     mov eax, [fat_root_start]
-    mov [DAP_FAT + 8], eax
-
-    mov dl, [boot_drive]
-    mov si, DAP_FAT
-    mov ah, 0x42
-    int 0x13
+    call disk_read_512
     jc .error_read
 
     pop es
-    pop si
-    pop dx
-    pop ax
-
+    pop cx
+    pop bx
+    pop eax
     ret
 
 .error_read:
     mov si, msg_fat_error
     call print
-
     cli
     hlt
     jmp $
@@ -290,7 +400,6 @@ fat12_find_kernel:
     push di
     push es
 
-    ; Root Directory liegt bei 1000:0000
     mov ax, 0x1000
     mov es, ax
 
@@ -380,27 +489,16 @@ fat12_load_kernel:
     xor ax, ax
     mov es, ax
 
-    mov ax, [fat_sectors_per_fat]
-    mov [DAP_FAT + 2], ax
-
-    mov word [DAP_FAT + 4], FAT_BUF
-    mov word [DAP_FAT + 6], 0
-
-    mov eax, [fat_partition_start]
-    movzx edx, word [fat_reserved_sectors]
-    add eax, edx
-    mov [DAP_FAT + 8], eax
-
-    mov dl, [boot_drive]
-    mov si, DAP_FAT
-    mov ah, 0x42
-    int 0x13
-
+    ; FAT laden
+    mov bx, FAT_BUF
+    mov cx, [fat_sectors_per_fat]
+    movzx eax, word [fat_reserved_sectors]
+    add eax, [fat_partition_start]
+    call disk_read_512
     jc .fat_error
 
     mov word [fat_load_segment], 0x8000
     mov dword [fat_loaded_bytes], 0
-
     mov bx, [fat_kernel_cluster]
 
 .next_cluster:
@@ -408,101 +506,58 @@ fat12_load_kernel:
     cmp eax, [fat_kernel_size]
     jae .done_load
 
+    mov eax, [fat_kernel_size]
+    sub eax, [fat_loaded_bytes]
+    add eax, 511
+    shr eax, 9                  ; restliche Sektoren
+    movzx ecx, byte [fat_sectors_per_cluster]
+    cmp eax, ecx
+    jbe .sector_count_ready
+    mov eax, ecx
+.sector_count_ready:
+    mov [fat_current_read_sectors], ax
+
     movzx eax, bx
     sub eax, 2
-
-    movzx ecx, byte [fat_sectors_per_cluster]
     imul eax, ecx
-
     add eax, [fat_data_start]
+    mov cx, [fat_current_read_sectors]
 
-    mov [DAP_FAT + 8], eax
-
-    movzx eax, byte [fat_sectors_per_cluster]
-    movzx ecx, word [fat_bytes_per_sector]
-    imul eax, ecx
-
-    mov edx, [fat_kernel_size]
-    sub edx, [fat_loaded_bytes]
-
-    cmp edx, eax
-    jae .full_cluster
-
-    mov eax, edx
-
-.full_cluster:
-    movzx ecx, word [fat_bytes_per_sector]
-    xor edx, edx
-    div ecx
-
-    test edx, edx
-    jz .sector_count_ready
-    inc eax
-
-.sector_count_ready:
-    mov [DAP_FAT + 2], ax
-
-    mov word [DAP_FAT + 4], 0
-
-    mov ax, [fat_load_segment]
-    mov [DAP_FAT + 6], ax
-
-    mov dl, [boot_drive]
-    mov si, DAP_FAT
-    mov ah, 0x42
-    int 0x13
-
+    push es
+    push bx
+    mov es, [fat_load_segment]
+    xor bx, bx
+    call disk_read_512
+    pop bx
+    pop es
     jc .kernel_error
 
-    xor eax, eax
-    mov ax, [DAP_FAT + 2]
-
-    movzx ecx, word [fat_bytes_per_sector]
-    imul eax, ecx
-
+    movzx eax, word [fat_current_read_sectors]
+    shl eax, 9
     add [fat_loaded_bytes], eax
-
-    movzx eax, word [DAP_FAT + 2]
-    movzx ecx, word [fat_bytes_per_sector]
-    imul eax, ecx
-
     shr eax, 4
-
     add [fat_load_segment], ax
 
-    movzx eax, bx
-    mov edx, eax
-    shr edx, 1
-    add eax, edx
-
-    mov si, FAT_BUF
-    add si, ax
-
-    mov ax, [es:si]
+    ; nächsten Cluster aus der FAT holen
+    mov si, bx
+    shr si, 1
+    add si, bx                  ; cluster * 1,5
+    mov ax, [es:FAT_BUF + si]
 
     test bx, 1
     jnz .odd_cluster
-
     and ax, 0x0FFF
     jmp .next_load
-
 .odd_cluster:
     shr ax, 4
-
 .next_load:
-
     mov bx, ax
 
-    ; FAT12 End Of Chain
     cmp bx, 0xFF8
     jae .done_load
-
-    ; Invalid cluster
     cmp bx, 2
     jb .kernel_error
-
     jmp .next_cluster
-
 
 .done_load:
     pop es
@@ -514,27 +569,18 @@ fat12_load_kernel:
     pop ax
     ret
 
-
 .fat_error:
-    mov [fat_disk_error], ah
-
     mov si, msg_fat_table_error
     call print
-
     cli
     hlt
     jmp $
 
-
 .kernel_error:
-    mov [fat_disk_error], ah
-
     mov si, msg_kernel_read_error
     call print
-
     mov al, [fat_disk_error]
     call print_hex8
-
     cli
     hlt
     jmp $
@@ -1167,6 +1213,15 @@ fat_load_segment: dw 0x8000
 fat_loaded_bytes: dd 0
 
 boot_drive: db 0
+boot_media: db 0
+
+disk_lba:       dd 0
+disk_count:     dw 0
+disk_dest_off:  dw 0
+disk_dest_seg:  dw 0
+disk_subsector: dw 0
+
+fat_current_read_sectors: dw 0
 
 fat_disk_error: db 0
 
@@ -1177,6 +1232,13 @@ DAP_FAT:
     dw FAT12_BPB       ; offset
     dw 0x0000          ; segment
     dq 0               ; partition start LBA
+
+DAP_CD:
+    db 0x10, 0
+    dw 1
+    dw CD_BOUNCE
+    dw 0
+    dq 0
 
 ; Kernel
 kernel_filename: db "KERNEL  ELF"
