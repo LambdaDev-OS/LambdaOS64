@@ -21,6 +21,14 @@ static ata_channel_t ata_channels[2] = {{.io_base = 0x1F0, .control = 0x3F6, .bu
 
 ata_device_t boot_ata_device;
 
+static void ata_init_channels(void) {
+    // Primary IDE
+    outb(0x3F6, 0x00);
+
+    // Secondary IDE
+    outb(0x376, 0x00);
+}
+
 static uint16_t pci_read16(uint8_t bus, uint8_t dev, uint8_t func, uint8_t offset) {
     uint32_t addr = 0x80000000 | ((uint32_t)bus << 16) | ((uint32_t)dev << 11) | ((uint32_t)func << 8) | (offset & 0xFC);
 
@@ -43,6 +51,8 @@ static uint32_t pci_read32(uint8_t bus, uint8_t dev, uint8_t func, uint8_t offse
 }
 
 void ata_dma_init(void) {
+    ata_init_channels();
+
     uint32_t id = pci_read32(0, 1, 1, 0x00);
 
     uint16_t vendor = id & 0xFFFF;
@@ -83,10 +93,10 @@ static inline void ata_wait_ready(void) {
     while (inb(ATA_CMD) & 0x80) { }
 }
 
-static inline int ata_wait_ready_timeout(uint32_t timeout_ms) {
+static inline int ata_wait_ready_timeout(uint16_t status_port, uint32_t timeout_ms) {
     uint64_t start = rdtsc();
 
-    while (inb(ATA_STATUS) & 0x80) {
+    while (inb(status_port) & 0x80) {
         if (tsc_timeout(timeout_ms, start)) {
             return -1;
         }
@@ -95,11 +105,11 @@ static inline int ata_wait_ready_timeout(uint32_t timeout_ms) {
     return 0;
 }
 
-static inline int ata_wait_drq_timeout(uint32_t timeout_ms) {
+static inline int ata_wait_drq_timeout(uint16_t status_port, uint32_t timeout_ms) {
     uint64_t start = rdtsc();
 
     while (1) {
-        uint8_t st = inb(ATA_STATUS);
+        uint8_t st = inb(status_port);
 
         if (st & 0x08) {
             return 0;
@@ -118,7 +128,7 @@ static inline int ata_wait_drq_timeout(uint32_t timeout_ms) {
 static int ata_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t *identify) {
     uint16_t io = channel->io_base;
 
-    outb(io + 6, drive ? 0xB0: 0xA0);
+    outb(io + 6, drive ? 0xB0 : 0xA0);
 
     inb(channel->control);
     inb(channel->control);
@@ -137,26 +147,39 @@ static int ata_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t *
         return -1;
     }
 
-    uint32_t timeout = 1000000;
+    uint64_t start = rdtsc();
 
-    while (timeout--) {
-        status = inb(io + 7);
-
-        if (status & 0x01) {
+    while (status & 0x80) {
+        if (tsc_timeout(10000, start)) {
             return -2;
         }
 
-        if (!(status & 0x80) && (status & 0x08)) {
-            break;
-        }
-
-        if (status == 0) {
-            return -3;
-        }
+        status = inb(io + 7);
     }
 
-    if (timeout == 0) {
-        return -4;
+    uint8_t lba_mid  = inb(io + 4);
+    uint8_t lba_high = inb(io + 5);
+
+    if (lba_mid == 0x14 && lba_high == 0xEB) {
+        return -5;
+    }
+
+    if (status & 0x01) {
+        return -3;
+    }
+
+    start = rdtsc();
+
+    while (!(status & 0x08)) {
+        if (tsc_timeout(10000, start)) {
+            return -4;
+        }
+
+        status = inb(io + 7);
+
+        if (status & 0x01) {
+            return -3;
+        }
     }
 
     for (int i = 0; i < 256; i++) {
@@ -167,7 +190,7 @@ static int ata_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t *
 }
 
 int ata_dma_read(uint32_t lba, uint8_t *buffer, uint8_t count) {
-    if (ata_wait_ready_timeout(10000) < 0) {
+    if (ata_wait_ready_timeout(0x1F7, 10000) < 0) {
         log_error("ATA BSY timeout before read!\n");
         return -1;
     }
@@ -180,12 +203,12 @@ int ata_dma_read(uint32_t lba, uint8_t *buffer, uint8_t count) {
     outb(ATA_CMD, ATA_CMD_READ);
 
     for (uint8_t s = 0; s < count; s++) {
-        if (ata_wait_ready_timeout(150000) < 0) {
+        if (ata_wait_ready_timeout(0x1F7, 150000)< 0) {
             log_error("ATA BSY timeout during read!\n");
             return -1;
         }
 
-        if (ata_wait_drq_timeout(15000) < 0) {
+        if (ata_wait_drq_timeout(0x1F7, 15000) < 0) {
             log_error("ATA DRQ timeout during read!\n");
             return -1;
         }
@@ -414,7 +437,7 @@ int ata_read_device(ata_device_t *device, uint32_t lba, uint8_t count, uint8_t *
 
     outb(io + 6, 0xE0 | (device->drive << 4) | ((lba >> 24) & 0x0F));
 
-    if (ata_wait_ready_timeout(10000) != 0) {
+    if (ata_wait_ready_timeout(io + 7, 10000) != 0) {
         return -1;
     }
 
@@ -425,11 +448,11 @@ int ata_read_device(ata_device_t *device, uint32_t lba, uint8_t count, uint8_t *
     outb(io + 7, 0x20);
 
     for (uint8_t s = 0; s < count; s++) {
-        if (ata_wait_ready_timeout(150000) != 0) {
+        if (ata_wait_ready_timeout(io + 7, 150000) != 0) {
             return -1;
         }
 
-        if (ata_wait_drq_timeout(15000) != 0) {
+        if (ata_wait_drq_timeout(io + 7, 15000) != 0) {
             return -1;
         }
 

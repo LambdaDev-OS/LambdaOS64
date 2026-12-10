@@ -15,16 +15,22 @@ void register_interrupt_handler(uint8_t n, isr_handler_t handler) {
 }
 
 void isr_install(void) {
-    uint8_t mask = inb(0x21);
+    uint8_t master = inb(0x21);
+    uint8_t slave  = inb(0xA1);
 
-    mask &= ~(1 << 0);
-    mask &= ~(1 << 1);
+    master &= ~(1 << 0);
+    master &= ~(1 << 1);
+    master &= ~(1 << 2);
+    slave  &= ~(1 << 6);
+    slave  &= ~(1 << 7);
 
-    outb(0x21, mask);
+    outb(0x21, master);
+    outb(0xA1, slave);
 
     register_interrupt_handler(33, irq1_handler);
     register_interrupt_handler(32, irq0_handler);
     register_interrupt_handler(46, ata_primary_irq_handler);
+    register_interrupt_handler(47, ata_secondary_irq_handler);
 }
 
 void isr_common_handler(uint64_t vector, uint64_t error_code, void* frame_ptr_raw) {

@@ -15,7 +15,7 @@ KERNEL_LINK_FILES = build/kernel/object/start.o build/kernel/object/kernel.o bui
 	build/kernel/object/irq0.o build/kernel/object/kprint.o build/kernel/object/kcolors.o  build/kernel/object/ahci.o build/kernel/object/bootinfo.o \
 	build/kernel/object/pci.o build/kernel/object/fs.o build/kernel/object/devfs.o build/kernel/object/tty.o build/kernel/object/scheduler_asm.o \
 	build/kernel/object/scheduler_bin.o build/kernel/object/procfs.o build/kernel/object/elf.o build/kernel/object/context_switch.o build/kernel/object/keyboard.o \
-	build/kernel/object/sched.o build/kernel/object/find_part.o build/kernel/object/shell.o build/kernel/object/partition.o \
+	build/kernel/object/sched.o build/kernel/object/find_part.o build/kernel/object/shell.o build/kernel/object/partition.o build/kernel/object/irq15.o \
 	build/kernel/object/fs_detect.o build/kernel/object/logs.o build/kernel/object/block.o build/kernel/object/irq14.o build/kernel/object/irq1.o \
 	build/kernel/object/usr.o build/kernel/object/page_fault.o build/kernel/object/hhdm.o build/kernel/object/entry_asm.o build/kernel/object/fd.o \
 	
@@ -39,7 +39,16 @@ bootloader:
 iso:
 	dd if=build/stage1.bin of=build/boot.img bs=446 count=1 conv=notrunc
 
-	build/lambdaiso build/lambdaos.iso LAMBDAOS64 README.TXT --bootloader build/stage1.bin --bootimage build/boot.img --stage2 build/stage2.bin --stage2-lba 3 --catalog-lba 24 --boot-lba 25 -p1:FAT32:64M:LAMBDAOS64 -p2:FAT12:16M:LAMBDABOOT
+	build/lambdaiso build/lambdaos.iso LAMBDAOS64 README.TXT \
+		--bootloader build/stage1.bin \
+		--bootimage build/boot.img \
+		--stage2 build/stage2.bin \
+		--stage2-lba 3 \
+		--catalog-lba 24 \
+		--boot-lba 25 \
+		-p1:FAT32:64M:LAMBDAOS64 \
+		-p2:FAT12:16M:LAMBDABOOT \
+		--copy 2:build/kernel.elf
 
 iso_tool:	
 	gcc -std=c11 -Wall -Wextra -O2 \
@@ -140,6 +149,7 @@ kernel:
 	x86_64-elf-gcc $(CFLAGS) -c src/kernel/arch/x86_64/mm/hhdm.c -o build/kernel/object/hhdm.o
 	x86_64-elf-gcc $(CFLAGS) -c src/kernel/config/autostart.c -o build/kernel/object/autostart.o
 	x86_64-elf-gcc $(CFLAGS) -c src/kernel/driver/fd/fd.c -o build/kernel/object/fd.o
+	x86_64-elf-gcc $(CFLAGS) -c src/kernel/arch/x86_64/irq/irq15.c -o build/kernel/object/irq15.o
 
 	@echo "Compiling Kernel..."
 
@@ -175,14 +185,14 @@ fat:
 	mkfs.fat -F 32 -n LAMBDAOS64 --offset 2048 build/fat.img 65536
 	mkfs.fat -F 12 -n LAMBDABOOT --offset 133120 build/fat.img 16384
 
-nolog:
-	qemu-system-x86_64 -machine pc -m 512M -hda build/fat.img
-
 ahci:
 	qemu-system-x86_64 -machine q35 -m 500M -drive file=build/fat.img,format=raw,if=none,id=disk0 -device ich9-ahci,id=ahci -device ide-hd,drive=disk0,bus=ahci.2 -device e1000,netdev=net0 -netdev user,id=net0
 
-uefi:
-	qemu-system-x86_64 -machine q35 -m 500M -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd build/fat.img
+hda:
+	qemu-system-x86_64 -hda build/fat.img
+
+rom:
+	qemu-system-x86_64 -cdrom build/lambdaos.iso
 
 update:
 	git add .
