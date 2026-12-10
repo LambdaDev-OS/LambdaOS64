@@ -32,6 +32,9 @@ extern uint8_t pci_nvme_slot;
 extern uint8_t pci_nvme_func;
 
 extern int pci_ide_found;
+extern uint8_t pci_ide_bus;
+extern uint8_t pci_ide_slot;
+extern uint8_t pci_ide_func;
 
 extern int pci_network_found;
 extern uint8_t pci_network_bus;

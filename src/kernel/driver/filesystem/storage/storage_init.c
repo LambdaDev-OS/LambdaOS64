@@ -1,3 +1,4 @@
+#include "atapi.h"
 #include <vfs.h>
 #include <bootinfo.h>
 #include <stdint.h>
@@ -160,6 +161,7 @@ void storage_init() {
         block_device_t hda_disk;
 
         ata_dma_init();
+        atapi_init();
 
         if (ata_find_boot_disk(&boot_ata_device) == 0 && ata_get_device_info(&ata_info) == 0) {
             boot_disk.name = "hda";

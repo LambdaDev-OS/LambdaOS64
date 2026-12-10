@@ -160,6 +160,6 @@ void filesystem_detect_all(void) {
     for (partition_device_t *part = partition_get_list(); part; part = part->next) {
         part->filesystem = filesystem_detect(part);
 
-        log_kernel("Filesystem detected: %s -> %s\n", part->block.name, filesystem_get_name(part->filesystem));
+        log_kernel("Filesystem detected: %s\n", filesystem_get_name(part->filesystem));
     }
 }

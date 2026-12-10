@@ -33,6 +33,9 @@ uint8_t pci_xhci_slot = 0;
 uint8_t pci_xhci_func = 0;
 
 int pci_ide_found = 0;
+uint8_t pci_ide_bus = 0;
+uint8_t pci_ide_slot = 0;
+uint8_t pci_ide_func = 0;
 
 static uint32_t pci_make_address(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset) {
     return (uint32_t)((1U << 31) | ((uint32_t)bus  << 16) | ((uint32_t)slot << 11) | ((uint32_t)func << 8)  | (offset & 0xFC));
@@ -100,7 +103,7 @@ void pci_scan_function(uint8_t bus, uint8_t slot, uint8_t func) {
         }
     }
 
-    // XHCI
+    // xHCI
     if (class_code == 0x0C && subclass == 0x03 && prog_if == 0x30) {
         if (!pci_xhci_found) {
             pci_xhci_found = 1;
@@ -121,9 +124,14 @@ void pci_scan_function(uint8_t bus, uint8_t slot, uint8_t func) {
         }
     }
 
-    // IDE/ATA
     if (class_code == 0x01 && subclass == 0x01) {
-        pci_ide_found = 1;
+        if (!pci_ide_found) {
+            pci_ide_found = 1;
+
+            pci_ide_bus = bus;
+            pci_ide_slot = slot;
+            pci_ide_func = func;
+        }
     }
 
 

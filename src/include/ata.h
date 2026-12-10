@@ -49,7 +49,15 @@ typedef struct {
     uint64_t sector_count;
 } ata_device_t;
 
+typedef enum {
+    ATA_DEVICE_NONE = 0,
+    ATA_DEVICE_ATA,
+    ATA_DEVICE_ATAPI
+} ata_device_type_t;
+
 extern ata_device_t boot_ata_device;
+
+ata_channel_t *ata_get_channel(uint8_t index);
 
 extern int port;
 extern int g_use_ahci;

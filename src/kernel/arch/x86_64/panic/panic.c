@@ -35,7 +35,7 @@ static void print_address(const char* name, uint64_t addr) {
 
 __attribute__((noreturn))
 void panic_ex(const char* msg, uint64_t vector, uint64_t error_code, struct isr_frame* f) {
-    kclear_screen();
+    // kclear_screen();
     log_error("KERNEL PANIC!\n\n");
 
     print_address("INT", (unsigned)vector);

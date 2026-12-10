@@ -21,6 +21,14 @@ static ata_channel_t ata_channels[2] = {{.io_base = 0x1F0, .control = 0x3F6, .bu
 
 ata_device_t boot_ata_device;
 
+ata_channel_t *ata_get_channel(uint8_t index) {
+    if (index >= 2) {
+        return NULL;
+    }
+
+    return &ata_channels[index];
+}
+
 static void ata_init_channels(void) {
     // Primary IDE
     outb(0x3F6, 0x00);
