@@ -25,6 +25,8 @@ bool devfs_active = false;
 
 static devfs_state_t devfs_state;
 
+extern block_device_t rom_disk;
+
 static void *devfs_mount(void) {
     return &devfs_state;
 }
@@ -220,6 +222,12 @@ void devfs_init(void) {
 
     devfs_register_block_device(boot_disk.name, &boot_disk);
     rom_init();
+
+    if (rom_disk.sector_count > 0) {
+        int found = partition_scan(&rom_disk, "sr0");
+
+        log_kernel("ROM: Found %d partitions!\n", found);
+    }
 
     int found = partition_scan(&boot_disk, boot_disk.name);
 
