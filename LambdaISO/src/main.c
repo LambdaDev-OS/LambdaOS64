@@ -8,6 +8,7 @@
 #include "eltorito.h"
 #include "stage2.h"
 #include "partition.h"
+#include "format.h"
 
 static int parse_u32(const char *text, uint32_t *value) {
     char *end;
@@ -105,6 +106,10 @@ int main(int argc, char **argv) {
     uint32_t boot_lba = 25;
     uint32_t stage2_lba = 3;
 
+    const char *source = NULL;
+    const char *copies[32];
+    int copy_count = 0;
+
     PartitionTable table;
     partition_init(&table);
 
@@ -158,6 +163,22 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "Invalid boot LBA\n");
                 return 1;
             }
+
+        } else if (strcmp(argv[i], "--from") == 0) {
+            if (++i >= argc) {
+                fprintf(stderr, "--from requires a file\n");
+                return 1;
+            }
+
+            source = argv[i];
+
+        } else if (strcmp(argv[i], "--copy") == 0) {
+            if (++i >= argc || copy_count >= 32) {
+                fprintf(stderr, "--copy requires N:FILE\n");
+                return 1;
+            }
+
+            copies[copy_count++] = argv[i];
 
         } else if (strncmp(argv[i], "-p", 2) == 0) {
             if (parse_partition_option(&table, argv[i]) != 0) {
@@ -215,6 +236,20 @@ int main(int argc, char **argv) {
 
     if (bootloader != NULL) {
         if (mbr_write_bootcode(argv[1], bootloader) != 0) {
+            return 1;
+        }
+    }
+
+    if (source != NULL) {
+        if (partition_import(argv[1], source, &table) != 0) {
+            return 1;
+        }
+    } else if (partition_format(argv[1], &table) != 0) {
+        return 1;
+    }
+
+    for (int i = 0; i < copy_count; i++) {
+        if (partition_copy_file(argv[1], &table, copies[i]) != 0) {
             return 1;
         }
     }
