@@ -108,7 +108,7 @@ bootloader:
 iso:
 	dd if=build/stage1.bin of=build/boot.img bs=446 count=1 conv=notrunc
 
-	build/lambdaiso build/lambdaos.iso LAMBDAOS64 \
+	lambdaiso build/lambdaos.iso LAMBDAOS64 \
 		--bootloader build/stage1.bin \
 		--bootimage build/boot.img \
 		--stage2 build/stage2.bin \
@@ -118,17 +118,6 @@ iso:
 		-p1:FAT32:64M:LAMBDAOS64 \
 		-p2:FAT12:16M:LAMBDABOOT \
 		--copy 2:build/kernel.elf
-
-iso_tool:	
-	gcc -std=c11 -Wall -Wextra -O2 \
-		LambdaISO/src/main.c \
-		LambdaISO/src/iso9660.c \
-		LambdaISO/src/mbr.c \
-		LambdaISO/src/eltorito.c \
-		LambdaISO/src/partition.c \
-		LambdaISO/src/stage2.c \
-		LambdaISO/src/format.c \
-		-o build/lambdaiso
 
 uefi_boot:
 	@echo "Compiling UEFI Bootloader"
