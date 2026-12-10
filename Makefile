@@ -48,6 +48,7 @@ iso_tool:
 		LambdaISO/src/iso9660.c \
 		LambdaISO/src/mbr.c \
 		LambdaISO/src/eltorito.c \
+		LambdaISO/src/partition.c \
 		-o build/lambdaiso
 
 uefi_boot:

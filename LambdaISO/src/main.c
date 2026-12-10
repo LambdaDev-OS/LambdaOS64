@@ -1,48 +1,194 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdint.h>
 
 #include "iso9660.h"
 #include "mbr.h"
 #include "eltorito.h"
+#include "partition.h"
 
-int main(int argc, char **argv) {
-    if (argc >= 2 && strcmp(argv[1], "mbr") == 0) {
-        if (argc != 4) {
-            printf("Usage: lambdaiso mbr <iso> <stage1.bin>\n");
-            return 1;
-        }
+static int parse_u32(const char *text, uint32_t *value) {
+    char *end;
+    unsigned long result = strtoul(text, &end, 0);
 
-        return mbr_write_bootcode(argv[2], argv[3]);
-    }
-
-    if (argc >= 2 && strcmp(argv[1], "bootimage") == 0) {
-        if (argc != 5) {
-            printf("Usage: lambdaiso bootimage <iso> <boot.img> <lba>\n");
-            return 1;
-        }
-
-        uint32_t lba = (uint32_t)strtoul(argv[4], NULL, 0);
-
-        return eltorito_add_boot_image(argv[2], argv[3], lba);
-    }
-
-    if (argc >= 2 && strcmp(argv[1], "catalog") == 0) {
-        if (argc != 5) {
-            printf("Usage: lambdaiso catalog <iso> <catalog-lba> <boot-image-lba>\n");
-            return 1;
-        }
-
-        uint32_t catalog_lba = (uint32_t)strtoul(argv[3], NULL, 0);
-        uint32_t boot_image_lba = (uint32_t)strtoul(argv[4], NULL, 0);
-
-        return eltorito_create_catalog(argv[2], catalog_lba, boot_image_lba);
-    }
-
-    if (argc != 4) {
-        printf("Usage: lambdaiso <output.iso> <volume> <input-file>\n");
+    if (*text == '\0' || *end != '\0' || result > UINT32_MAX) {
         return 1;
     }
 
-    return iso_create(argv[1], argv[2], argv[3]);
+    *value = (uint32_t)result;
+    return 0;
+}
+
+static int get_file_size(const char *path, uint64_t *size) {
+    FILE *f = fopen(path, "rb");
+
+    if (!f) {
+        perror("Opening ISO");
+        return 1;
+    }
+
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        return 1;
+    }
+
+    long result = ftell(f);
+
+    fclose(f);
+
+    if (result < 0) {
+        return 1;
+    }
+
+    *size = (uint64_t)result;
+    return 0;
+}
+
+static int parse_partition_option(PartitionTable *table, char *argument) {
+    if (strncmp(argument, "-p", 2) != 0) {
+        return 1;
+    }
+
+    char *index_text = argument + 2;
+    char *first = strchr(index_text, ':');
+
+    if (!first) {
+        return 1;
+    }
+
+    *first = '\0';
+
+    char *end;
+    long index = strtol(index_text, &end, 10);
+
+    if (*index_text == '\0' || *end != '\0' || index != table->count + 1 || index > MAX_PARTITIONS) {
+        return 1;
+    }
+
+    char *filesystem = first + 1;
+    char *second = strchr(filesystem, ':');
+
+    if (!second) {
+        return 1;
+    }
+
+    *second = '\0';
+
+    char *size = second + 1;
+    char *third = strchr(size, ':');
+
+    if (!third) {
+        return 1;
+    }
+
+    *third = '\0';
+
+    char *label = third + 1;
+
+    if (*filesystem == '\0' || *size == '\0' || *label == '\0') {
+        return 1;
+    }
+
+    return partition_add(table, filesystem, size, label);
+}
+
+int main(int argc, char **argv) {
+    const char *bootloader = NULL;
+    const char *bootimage = NULL;
+
+    uint32_t catalog_lba = 24;
+    uint32_t boot_lba = 25;
+
+    PartitionTable table;
+    partition_init(&table);
+
+    if (argc < 4) {
+        fprintf(stderr,
+            "Usage: lambdaiso <output.iso> <volume> <input-file> "
+            "[--bootloader FILE] [--bootimage FILE] "
+            "[--catalog-lba LBA] [--boot-lba LBA] "
+            "[-p1:FS:SIZE ...]\n");
+        return 1;
+    }
+
+    for (int i = 4; i < argc; i++) {
+        if (strcmp(argv[i], "--bootloader") == 0) {
+            if (++i >= argc) {
+                fprintf(stderr, "--bootloader requires a file\n");
+                return 1;
+            }
+            bootloader = argv[i];
+        } else if (strcmp(argv[i], "--bootimage") == 0) {
+            if (++i >= argc) {
+                fprintf(stderr, "--bootimage requires a file\n");
+                return 1;
+            }
+            bootimage = argv[i];
+        } else if (strcmp(argv[i], "--catalog-lba") == 0) {
+            if (++i >= argc ||
+                parse_u32(argv[i], &catalog_lba) != 0) {
+                fprintf(stderr, "Invalid catalog LBA\n");
+                return 1;
+            }
+        } else if (strcmp(argv[i], "--boot-lba") == 0) {
+            if (++i >= argc ||
+                parse_u32(argv[i], &boot_lba) != 0) {
+                fprintf(stderr, "Invalid boot LBA\n");
+                return 1;
+            }
+        } else if (strncmp(argv[i], "-p", 2) == 0) {
+            if (parse_partition_option(&table, argv[i]) != 0) {
+                fprintf(stderr, "Invalid partition option\n");
+                return 1;
+            }
+        } else {
+            fprintf(stderr, "Unknown option: %s\n", argv[i]);
+            return 1;
+        }
+    }
+
+    if ((bootimage != NULL) != (bootloader != NULL)) {
+        fprintf(stderr, "Specify both --bootloader and --bootimage, or neither.\n");
+        return 1;
+    }
+
+    if (iso_create(argv[1], argv[2], argv[3]) != 0) {
+        return 1;
+    }
+
+    if (bootimage != NULL) {
+        if (eltorito_create_catalog(argv[1], catalog_lba, boot_lba) != 0) {
+            return 1;
+        }
+
+        if (eltorito_add_boot_image(argv[1], bootimage, boot_lba) != 0) {
+            return 1;
+        }
+    }
+
+    if (table.count > 0) {
+        uint64_t iso_size;
+
+        if (get_file_size(argv[1], &iso_size) != 0) {
+            return 1;
+        }
+
+        if (partition_calculate(&table, iso_size) != 0) {
+            return 1;
+        }
+
+        if (mbr_write_partitions(argv[1], &table) != 0) {
+            return 1;
+        }
+    }
+
+    if (bootloader != NULL) {
+        if (mbr_write_bootcode(argv[1], bootloader) != 0) {
+            return 1;
+        }
+    }
+
+    printf("LambdaISO created successfully: %s\n", argv[1]);
+    return 0;
 }
