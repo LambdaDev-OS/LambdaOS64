@@ -1,32 +1,61 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-FILE="/mnt/etc/autostart"
+cd "$(dirname "$0")"
 
-echo "Config for /etc/autostart"
-echo "Write CTRL^D"
+CONFIG_DIR="config"
+IMAGES=(
+    "build/fat.img"
+    "build/lambdaos.iso"
+)
 
-INPUT=$(cat)
+MNT=$(mktemp -d)
+LOOP=""
 
-if [ -z "$INPUT" ]; then
-    echo -e "\nNo input found!"
+cleanup() {
+    if mountpoint -q "$MNT"; then
+        sudo umount "$MNT"
+    fi
+
+    if [[ -n "$LOOP" ]]; then
+        sudo losetup -d "$LOOP"
+    fi
+
+    rmdir "$MNT"
+}
+
+trap cleanup EXIT
+
+if [[ ! -d "$CONFIG_DIR" ]]; then
+    echo "Config directory missing!"
     exit 1
 fi
 
-read -p "Overwrite (u) | Add (a): " MODE
+for img in "${IMAGES[@]}"; do
+    if [[ ! -f "$img" ]]; then
+        echo "Skipping missing image: $img"
+        continue
+    fi
 
-SUDO_CMD=""
+    echo "==> Updating $img"
 
-if [ ! -w "$FILE" ] && [ ! -w "$(dirname "$FILE")" ]; then
-    SUDO_CMD="sudo"
-fi
+    LOOP=$(sudo losetup -fP --show "$img")
 
-if [[ "$MODE" == "u" || "$MODE" == "U" ]]; then
-    printf "%s\n" "$INPUT" | $SUDO_CMD tee "$FILE" > /dev/null
-    echo "Finished!"
-elif [[ "$MODE" == "a" || "$MODE" == "A" ]]; then
-    printf "%s\n" "$INPUT" | $SUDO_CMD tee -a "$FILE" > /dev/null
-    echo "Finished!"
-else
-    echo "Invalid argument!"
-    exit 1
-fi
+    if [[ ! -b "${LOOP}p1" ]]; then
+        echo "Partition 1 not found in $img"
+        exit 1
+    fi
+
+    sudo mount -t vfat "${LOOP}p1" "$MNT"
+
+    sudo mkdir -p "$MNT/etc"
+    sudo cp -rv "$CONFIG_DIR/." "$MNT/etc/"
+
+    sudo umount "$MNT"
+    sudo losetup -d "$LOOP"
+    LOOP=""
+
+    echo "Updated: $img"
+done
+
+echo "All configs synchronized!"

@@ -111,63 +111,23 @@ static void create_path_table(unsigned char *sector, uint32_t root_lba, int big_
     sector[9] = 0;
 }
 
-int iso_create(const char *output_path, const char *volume_name, const char *input_file) {
-    FILE *input = fopen(input_file, "rb");
 
-    if (!input) {
-        perror("Input file");
-        return 1;
-    }
-
-    if (fseek(input, 0, SEEK_END) != 0) {
-        fclose(input);
-        return 1;
-    }
-
-    long input_size = ftell(input);
-
-    if (input_size < 0 ||
-        fseek(input, 0, SEEK_SET) != 0) {
-        fclose(input);
-        return 1;
-    }
-
-    unsigned char *data = malloc(input_size ? (size_t)input_size : 1);
-
-    if (!data) {
-        fclose(input);
-        return 1;
-    }
-
-    if (fread(data, 1, (size_t)input_size, input) != (size_t)input_size) {
-        fprintf(stderr, "Cannot read input file\n");
-        free(data);
-        fclose(input);
-        return 1;
-    }
-
-    fclose(input);
-
-    uint32_t file_sectors = ((uint32_t)input_size + 2047) / 2048;
-
-    if (file_sectors == 0) {
-        file_sectors = 1;
-    }
-
-    uint32_t total_sectors = FILE_SECTOR + file_sectors;
+int iso_create(const char *output_path, const char *volume_name) {
+    uint32_t total_sectors = FILE_SECTOR;
 
     FILE *output = fopen(output_path, "wb");
 
     if (!output) {
         perror("Output ISO");
-        free(data);
         return 1;
     }
 
     unsigned char sector[ISO_SECTOR_SIZE] = {0};
 
     for (int i = 0; i < PVD_SECTOR; i++) {
-        fwrite(sector, 1, sizeof(sector), output);
+        if (fwrite(sector, 1, sizeof(sector), output) != sizeof(sector)) {
+            goto error;
+        }
     }
 
     memset(sector, 0, sizeof(sector));
@@ -189,11 +149,9 @@ int iso_create(const char *output_path, const char *volume_name, const char *inp
     memcpy(sector + 40, volume_name, volume_len);
 
     both32(sector + 80, total_sectors);
-
     both16(sector + 120, 1);
     both16(sector + 124, 1);
     both16(sector + 128, ISO_SECTOR_SIZE);
-
     both32(sector + 132, 10);
 
     put32(sector + 140, PATH_L_SECTOR);
@@ -203,32 +161,46 @@ int iso_create(const char *output_path, const char *volume_name, const char *inp
     put32be(sector + 152, 0);
 
     unsigned char root_name = 0;
-
     directory_record(sector + 156, ROOT_SECTOR, ISO_SECTOR_SIZE, 2, &root_name, 1);
 
     sector[881] = 1;
 
-    fwrite(sector, 1, sizeof(sector), output);
+    if (fwrite(sector, 1, sizeof(sector), output) != sizeof(sector)) {
+        goto error;
+    }
 
     create_boot_record(sector);
-    fwrite(sector, 1, sizeof(sector), output);
+
+    if (fwrite(sector, 1, sizeof(sector), output) != sizeof(sector)) {
+        goto error;
+    }
 
     memset(sector, 0, sizeof(sector));
-
     sector[0] = 255;
     memcpy(sector + 1, "CD001", 5);
     sector[6] = 1;
 
-    fwrite(sector, 1, sizeof(sector), output);
+    if (fwrite(sector, 1, sizeof(sector), output) != sizeof(sector)) {
+        goto error;
+    }
 
     memset(sector, 0, sizeof(sector));
-    fwrite(sector, 1, sizeof(sector), output);
+
+    if (fwrite(sector, 1, sizeof(sector), output) != sizeof(sector)) {
+        goto error;
+    }
 
     create_path_table(sector, ROOT_SECTOR, 0);
-    fwrite(sector, 1, sizeof(sector), output);
+
+    if (fwrite(sector, 1, sizeof(sector), output) != sizeof(sector)) {
+        goto error;
+    }
 
     create_path_table(sector, ROOT_SECTOR, 1);
-    fwrite(sector, 1, sizeof(sector), output);
+
+    if (fwrite(sector, 1, sizeof(sector), output) != sizeof(sector)) {
+        goto error;
+    }
 
     memset(sector, 0, sizeof(sector));
 
@@ -238,29 +210,15 @@ int iso_create(const char *output_path, const char *volume_name, const char *inp
     directory_record(sector, ROOT_SECTOR, ISO_SECTOR_SIZE, 2, &dot, 1);
     directory_record(sector + 34, ROOT_SECTOR, ISO_SECTOR_SIZE, 2, &dotdot, 1);
 
-    const unsigned char filename[] = "README.TXT;1";
-
-    directory_record(sector + 68, FILE_SECTOR, (uint32_t)input_size, 0, filename, sizeof(filename) - 1);
-
-    fwrite(sector, 1, sizeof(sector), output);
+    if (fwrite(sector, 1, sizeof(sector), output) != sizeof(sector)) {
+        goto error;
+    }
 
     memset(sector, 0, sizeof(sector));
 
-    for (long offset = 0; offset < input_size; offset += ISO_SECTOR_SIZE) {
-
-        size_t chunk = (input_size - offset) > ISO_SECTOR_SIZE ? ISO_SECTOR_SIZE : (size_t)(input_size - offset);
-
-        memset(sector, 0, sizeof(sector));
-        memcpy(sector, data + offset, chunk);
-
-        fwrite(sector, 1, sizeof(sector), output);
+    if (fwrite(sector, 1, sizeof(sector), output) != sizeof(sector)) {
+        goto error;
     }
-
-    if (input_size == 0) {
-        fwrite(sector, 1, sizeof(sector), output);
-    }
-
-    free(data);
 
     if (fclose(output) != 0) {
         perror("Writing ISO");
@@ -271,4 +229,9 @@ int iso_create(const char *output_path, const char *volume_name, const char *inp
     printf("Sectors: %u\n", total_sectors);
 
     return 0;
+
+error:
+    perror("Writing ISO");
+    fclose(output);
+    return 1;
 }

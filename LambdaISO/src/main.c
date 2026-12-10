@@ -113,12 +113,12 @@ int main(int argc, char **argv) {
     PartitionTable table;
     partition_init(&table);
 
-    if (argc < 4) {
-        fprintf(stderr, "Usage: lambdaiso <output.iso> <volume> <input-file> " "[--bootloader FILE] [--bootimage FILE] " "[--stage2 FILE] [--stage2-lba LBA] " "[--catalog-lba LBA] [--boot-lba LBA] " "[-p1:FS:SIZE:LABEL ...]\n");
+    if (argc < 3) {
+        fprintf(stderr, "Usage: lambdaiso <output.iso> <volume> " "[--bootloader FILE] [--bootimage FILE] " "[--stage2 FILE] [--stage2-lba LBA] " "[--catalog-lba LBA] [--boot-lba LBA] " "[-p1:FS:SIZE:LABEL ...]\n");
         return 1;
     }
 
-    for (int i = 4; i < argc; i++) {
+    for (int i = 3; i < argc; i++) {
         if (strcmp(argv[i], "--bootloader") == 0) {
             if (++i >= argc) {
                 fprintf(stderr, "--bootloader requires a file\n");
@@ -197,7 +197,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    if (iso_create(argv[1], argv[2], argv[3]) != 0) {
+    if (iso_create(argv[1], argv[2]) != 0) {
         return 1;
     }
 
