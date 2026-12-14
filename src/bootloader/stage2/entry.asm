@@ -14,6 +14,7 @@ start:
 
     mov ax, cs
     mov ds, ax
+    sti
 
     mov si, msg
     call print

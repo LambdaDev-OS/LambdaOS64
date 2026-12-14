@@ -10,8 +10,19 @@ start:
     mov es, ax
     mov ss, ax
     mov sp, 0x7C00
+    sti
 
     mov [boot_drive], dl
+
+    mov ax, 0x2401
+    int 0x15
+    in al, 0x92
+    test al, 2
+    jnz .a20_done
+    or al, 2
+    and al, 0xFE
+    out 0x92, al
+.a20_done:
 
     mov si, msg
 
@@ -48,14 +59,14 @@ start:
 
 .cdrom:
     mov byte [boot_media_flag], 1
-    mov word [dap + 2], 2
+    mov word [dap + 2], 4
     mov dword [dap + 8], 3
 
     jmp .read
 
 .hard_disk:
     mov byte [boot_media_flag], 0
-    mov word [dap + 2], 5
+    mov word [dap + 2], 16
     mov dword [dap + 8], 3
 
 .read:
@@ -66,6 +77,7 @@ start:
 
     jc disk_error
 
+    mov dl, [boot_drive]
     mov dh, [boot_media_flag]
 
     mov ax, 0x0800
