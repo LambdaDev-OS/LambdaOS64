@@ -43,7 +43,7 @@ start:
     mov ah, 0x48
     int 0x13
     jc .hard_disk
-    cmp word [0x0618], 2048     ; CD hat 2048-Byte-Sektoren
+    cmp word [0x0618], 2048
     jne .hard_disk
 
 .cdrom:

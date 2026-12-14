@@ -98,7 +98,7 @@ prepare:
 bootloader:
 	@echo "Compiling bootloader..."
 	@nasm -f bin src/bootloader/stage1.asm -o build/stage1.bin
-	@nasm -f bin src/bootloader/stage2.asm -o build/stage2.bin
+	nasm -f bin -I src/bootloader/stage2/ src/bootloader/stage2/entry.asm -o build/stage2.bin
 	
 iso:
 	dd if=build/stage1.bin of=build/boot.img bs=446 count=1 conv=notrunc
