@@ -132,7 +132,6 @@ uefi_boot:
 	  -o build/BOOTX64.EFI
 
 kernel: $(KERNEL_LINK_FILES)
-	@echo "Linking Kernel..."
 	x86_64-elf-ld -m elf_x86_64 -T src/kernel/linker.ld $(KERNEL_LINK_FILES) -o build/kernel.elf
 	@ls -l build/kernel.elf
 

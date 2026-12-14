@@ -37,14 +37,8 @@ load_elf:
     cld
     rep movsb
 
-    cmp dword [rbx + 0x18], 0x400000
-    jne .next_segment
-
-    mov rax, [0x400000]
-
     mov rcx, [rbx + 0x28]
     sub rcx, [rbx + 0x20]
-
     xor eax, eax
     rep stosb
 
@@ -53,7 +47,6 @@ load_elf:
     dec r12
     jnz .load_segments
 
-    ; Kernel Entry Point
     mov rax, [r14 + 0x18]
     jmp rax
 

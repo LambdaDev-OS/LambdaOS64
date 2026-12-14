@@ -25,8 +25,8 @@ start:
     call get_fb_info
     call vesa_string
     call get_fb_mode_info
-    call set_fb_mode
-    ; call set_text_mode
+    ; call set_fb_mode
+    call set_text_mode
 
     xor ax, ax
     mov es, ax
