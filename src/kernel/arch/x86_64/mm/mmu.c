@@ -690,4 +690,6 @@ void paging_init(void) {
     if (!user_map_range(USER_CODE_ADDR, USER_CODE_ADDR, 4, PAGE_PRESENT)) {
         panic("Failed to map user code!\n");
     }
+
+    return;
 }
