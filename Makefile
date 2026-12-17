@@ -99,10 +99,26 @@ bootloader:
 	@echo "Compiling bootloader..."
 	nasm -f bin src/bootloader/stage1/stage1.asm -o build/stage1.bin
 	nasm -f bin -I src/bootloader/stage2/ src/bootloader/stage2/entry.asm -o build/stage2.bin
+
+	@echo "Compiling UEFI Bootloader"
+ 
+	$(UEFI_CC) $(UEFI_CFLAGS) -c src/bootloader/efi/efi.c -o build/bootloader/object/efi.o
+	$(UEFI_CC) $(UEFI_CFLAGS) -c src/bootloader/efi/gopefi.c -o build/bootloader/object/gopefi.o
+	$(UEFI_CC) $(UEFI_CFLAGS) -c src/bootloader/efi/string.c -o build/bootloader/object/string.o
+	$(UEFI_CC) $(UEFI_CFLAGS) -c src/bootloader/efi/uefi_fs.c -o build/bootloader/object/uefi_fs.o
+	nasm -f win64 src/bootloader/efi/efi.asm -o build/bootloader/object/entry.o
+ 
+	$(UEFI_CC) $(UEFI_LDFLAGS) \
+	  build/bootloader/object/entry.o \
+	  build/bootloader/object/efi.o \
+	  build/bootloader/object/gopefi.o \
+	  build/bootloader/object/string.o \
+	  build/bootloader/object/uefi_fs.o \
+	  -o build/BOOTX64.EFI
 	
 iso:
 	dd if=build/stage1.bin of=build/boot.img bs=446 count=1 conv=notrunc
-
+ 
 	lambdaiso build/lambdaos.iso LAMBDAOS64 \
 		--bootloader build/stage1.bin \
 		--bootimage build/boot.img \
@@ -112,24 +128,9 @@ iso:
 		--boot-lba 25 \
 		-p1:FAT32:64M:LAMBDAOS64 \
 		-p2:FAT12:16M:LAMBDABOOT \
-		--copy 2:build/kernel.elf
+		--copy 2:build/kernel.elf \
+		--efiboot build/BOOTX64.EFI --part 2
 
-uefi_boot:
-	@echo "Compiling UEFI Bootloader"
-
-	@$(UEFI_CC) $(UEFI_CFLAGS) -c src/efi/efi.c -o build/bootloader/object/efi.o
-	@$(UEFI_CC) $(UEFI_CFLAGS) -c src/efi/gopefi.c -o build/bootloader/object/gopefi.o
-	@$(UEFI_CC) $(UEFI_CFLAGS) -c src/efi/string.c -o build/bootloader/object/string.o
-	@$(UEFI_CC) $(UEFI_CFLAGS) -c src/efi/uefi_fs.c -o build/bootloader/object/uefi_fs.o
-	@nasm -f win64 src/efi/efi.asm -o build/bootloader/object/entry.o
-
-	@$(UEFI_CC) $(UEFI_LDFLAGS) \
-	  build/bootloader/object/entry.o \
-	  build/bootloader/object/efi.o \
-	  build/bootloader/object/gopefi.o \
-	  build/bootloader/object/string.o \
-	  build/bootloader/object/uefi_fs.o
-	  -o build/BOOTX64.EFI
 
 kernel: $(KERNEL_LINK_FILES)
 	x86_64-elf-ld -m elf_x86_64 -T src/kernel/linker.ld $(KERNEL_LINK_FILES) -o build/kernel.elf
@@ -162,13 +163,16 @@ config:
 	bash config.sh
 
 ahci:
-	qemu-system-x86_64 -machine q35 -m 500M -drive file=build/fat.img,format=raw,if=none,id=disk0 -device ich9-ahci,id=ahci -device ide-hd,drive=disk0,bus=ahci.2 -device e1000,netdev=net0 -netdev user,id=net0
+	@qemu-system-x86_64 -machine q35 -m 500M -drive file=build/fat.img,format=raw,if=none,id=disk0 -device ich9-ahci,id=ahci -device ide-hd,drive=disk0,bus=ahci.2 -device e1000,netdev=net0 -netdev user,id=net0 -serial stdio
 
 hda:
-	qemu-system-x86_64 -hda build/fat.img
+	@qemu-system-x86_64 -hda build/fat.img -serial stdio
+
+uefi:
+	@qemu-system-x86_64 -machine q35 -m 512 -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE.fd -cdrom build/lambdaos.iso -serial stdio
 
 rom:
-	qemu-system-x86_64 -cdrom build/lambdaos.iso
+	@qemu-system-x86_64 -cdrom build/lambdaos.iso -serial stdio
 
 update:
 	git add .
