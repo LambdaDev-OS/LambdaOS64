@@ -25,9 +25,11 @@
 #define BOOT_INFO_ADDR 0x3000
 #define PAGE_SIZE      0x1000ULL
 
-#define BL_ERR(st, msg) \ efi_print(st, EFI_COLOR_WHITE "<" EFI_COLOR_RED " ERROR " EFI_COLOR_WHITE "> " msg "\r\n")
+#define BL_ERR(st, msg) \
+    efi_print(st, EFI_COLOR_WHITE "<" EFI_COLOR_RED " ERROR " EFI_COLOR_WHITE "> " msg "\r\n")
 
-#define BL_INFO(st, msg) \ efi_print(st, EFI_COLOR_WHITE "<" EFI_COLOR_LIGHTBLUE " BOOTLOADER " EFI_COLOR_WHITE "> " msg "\r\n")
+#define BL_INFO(st, msg) \
+    efi_print(st, EFI_COLOR_WHITE "<" EFI_COLOR_LIGHTBLUE " BOOTLOADER " EFI_COLOR_WHITE "> " msg "\r\n")
 
 typedef void (*KERNEL_ENTRY)(void);
 

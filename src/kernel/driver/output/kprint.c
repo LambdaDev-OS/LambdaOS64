@@ -14,9 +14,12 @@
 #include <tty.h>
 #include <ports.h>
 #include <serial.h>
+#include <spinlock.h>
 
 #define BOOT_INFO_ADDR 0x3000
 #define EARLY_LOG_SIZE 16384
+
+static spinlock_t kprint_lock = SPINLOCK_INIT;
 
 static char early_log[EARLY_LOG_SIZE];
 static size_t early_len = 0;
@@ -104,6 +107,10 @@ void log_tty_write(const char *prefix, const char *str) {
 }
 
 void kprint(const char *s) {
+    uint64_t flags;
+
+    spin_lock_irqsave(&kprint_lock, flags);
+
     const char *start = s;
 
     while (*s) {
@@ -151,10 +158,12 @@ void kprint(const char *s) {
     }
 
     log_tty_write(WHITE, start);
+
+    spin_unlock_irqrestore(&kprint_lock, flags);
 }
 
 void check_video_mode(void) {
-    serial_init(); // Optional 
+    // serial_init(); // Optional 
 
     if (boot_info->video_mode == VIDEO_MODE_FB) {
         fb_init();
@@ -224,7 +233,7 @@ void log_kernel(const char *fmt, ...) {
 
     va_end(args);
 
-    static char out[BUF_SIZE];
+    char out[BUF_SIZE] = {0};
 
     size_t i = 0;
 
@@ -243,7 +252,7 @@ void log_error(const char *fmt, ...) {
 
     va_end(args);
 
-    static char out[BUF_SIZE];
+    char out[BUF_SIZE] = {0};
 
     size_t i = 0;
 
