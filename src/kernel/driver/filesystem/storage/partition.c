@@ -1,4 +1,4 @@
-#include "storage.h"
+#include <storage.h>
 #include <partition.h>
 #include <block.h>
 #include <devfs.h>
@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <kprint.h>
 #include <bootinfo.h>
+#include <fs_detect.h>
 
 static partition_device_t *g_partitions = NULL;
 
@@ -213,7 +214,7 @@ void partition_mark_boot(void) {
     for (partition_device_t *part = g_partitions; part; part = part->next) {
         if (part->start_lba == boot_info->boot_partition_lba && part->disk_signature == boot_info->mbr_signature) {
             g_boot_partition = part;
-            log_kernel("Boot partition marked: %s\n", part->block.name);
+            log_kernel("Boot partition marked: %s -> %s\n", part->block.name, filesystem_get_name(part->filesystem));
             return;
         }
     }
@@ -228,7 +229,7 @@ void partition_mark_root(void) {
         if (part->filesystem == FS_FAT32) {
             g_root_partition = part;
 
-            log_kernel("Root partition marked: %s\n", part->block.name);
+            log_kernel("Root partition marked: %s -> %s\n", part->block.name, filesystem_get_name(part->filesystem));
             return;
         }
     }

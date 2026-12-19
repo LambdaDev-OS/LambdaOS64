@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <colors.h>
 #include <heap.h>
+#include <serial.h>
 #include <string.h>
 
 static tty_t ttys[TTY_COUNT];
@@ -20,20 +21,6 @@ static int tty_cols;
 static int tty_rows;
 
 bool tty_active = false;
-
-static bool tty_color_code(tty_t *tty, char c) {
-    uint8_t code = (uint8_t)c;
-
-    if (code >= 0x01 && code <= 0x07) {
-        tty->color = code - 1;
-    } else if (code >= 0x11 && code <= 0x18) {
-        tty->color = code - 0x11 + 8;
-    } else {
-        return false;
-    }
-
-    return true;
-}
 
 static bool tty_init_one(int index) {
     if (index < 0 || index >= TTY_COUNT) {
@@ -95,6 +82,82 @@ static bool tty_init_one(int index) {
     return true;
 }
 
+static void tty_serial_text(const char *str) {
+    if (!serial_is_initialized()) {
+        return;
+    }
+
+    while (*str) {
+        serial_putc(*str++);
+    }
+}
+
+static void tty_serial_number(int value) {
+    if (value >= 10) {
+        tty_serial_number(value / 10);
+    }
+
+    serial_putc('0' + value % 10);
+}
+
+static void tty_serial_cursor(int x, int y) {
+    if (!serial_is_initialized()) {
+        return;
+    }
+
+    serial_putc('\033');
+    serial_putc('[');
+
+    tty_serial_number(y + 1);
+
+    serial_putc(';');
+
+    tty_serial_number(x + 1);
+
+    serial_putc('H');
+}
+
+static void tty_serial_clear(void) {
+    if (!serial_is_initialized()) {
+        return;
+    }
+
+    tty_serial_text("\033[2J");
+    tty_serial_text("\033[H");
+}
+
+static void tty_serial_color(int color) {
+    if (!serial_is_initialized()) {
+        return;
+    }
+
+    if (color < 0 || color > 15) {
+        color = 7;
+    }
+
+    int ansi = color < 8 ? 30 + color : 90 + color - 8;
+
+    serial_color(ansi);
+}
+
+static bool tty_color_code(tty_t *tty, char c) {
+    uint8_t code = (uint8_t)c;
+
+    if (code >= 0x01 && code <= 0x08) {
+        tty->color = code - 1;
+    } else if (code >= 0x11 && code <= 0x18) {
+        tty->color = code - 0x11 + 8;
+    } else {
+        return false;
+    }
+
+    if (tty->active && serial_is_initialized()) {
+        tty_serial_color(tty->color);
+    }
+
+    return true;
+}
+
 static void tty_put_cell(tty_t *tty, int x, int y, char c, uint32_t color) {
     if (!tty || !tty->screen) {
         return;
@@ -110,24 +173,6 @@ static void tty_put_cell(tty_t *tty, int x, int y, char c, uint32_t color) {
 
     tty->screen[y * tty_cols + x].c = c;
     tty->screen[y * tty_cols + x].color = color;
-}
-
-static void tty_redraw(tty_t *tty) {
-    if (!tty || !tty->screen) {
-        return;
-    }
-
-    fb_device_clear();
-
-    for (int y = 0; y < tty_rows; y++) {
-        for (int x = 0; x < tty_cols; x++) {
-            tty_cell_t *cell = &tty->screen[y * tty_cols + x];
-
-            fb_device_putc(x, y, cell->c, cell->color);
-        }
-    }
-
-    kcursor(tty->x, tty->y);
 }
 
 static void tty_scroll(tty_t *tty) {
@@ -195,6 +240,34 @@ static tty_cell_t *tty_view_cell(tty_t *tty, int x, int y) {
     return &tty->history[idx * tty_cols + x];
 }
 
+static void tty_serial_redraw(tty_t *tty) {
+    if (!serial_is_initialized() || !tty || !tty->screen) {
+        return;
+    }
+
+    tty_serial_clear();
+
+    int last_color = -1;
+
+    for (int y = 0; y < tty_rows; y++) {
+        tty_serial_cursor(0, y);
+
+        for (int x = 0; x < tty_cols; x++) {
+            tty_cell_t *cell = tty_view_cell(tty, x, y);
+
+            if (last_color != (int)cell->color) {
+                tty_serial_color(cell->color);
+                last_color = cell->color;
+            }
+
+            serial_putc(cell->c);
+        }
+    }
+
+    tty_serial_cursor(tty->x, tty->y);
+    tty_serial_color(tty->color);
+}
+
 static void tty_draw_view(tty_t *tty) {
     if (!tty || !tty->screen) {
         return;
@@ -214,7 +287,34 @@ static void tty_draw_view(tty_t *tty) {
         fb_device.mode == FB_DEVICE_FRAMEBUFFER) {
         fb_move_cursor(tty->x * CHAR_WIDTH, tty->y * CHAR_HEIGHT);
     }
+
+    if (tty->active && serial_is_initialized()) {
+        tty_serial_redraw(tty);
+    }
 }
+
+static void tty_redraw(tty_t *tty) {
+    if (!tty || !tty->screen) {
+        return;
+    }
+
+    fb_device_clear();
+
+    for (int y = 0; y < tty_rows; y++) {
+        for (int x = 0; x < tty_cols; x++) {
+            tty_cell_t *cell = &tty->screen[y * tty_cols + x];
+
+            fb_device_putc(x, y, cell->c, cell->color);
+        }
+    }
+
+    kcursor(tty->x, tty->y);
+
+    if (serial_is_initialized()) {
+        tty_serial_redraw(tty);
+    }
+}
+
 void tty_scroll_view(tty_t *tty, int delta) {
     if (!tty || !tty->screen || !tty->history || !tty->active) {
         return;
@@ -298,6 +398,9 @@ static void tty_putc(tty_t *tty, char c) {
         }
     }
 
+    int old_x = tty->x;
+    int old_y = tty->y;
+
     if (c == '\b') {
         if (tty->x > 0) {
             tty->x--;
@@ -341,6 +444,18 @@ static void tty_putc(tty_t *tty, char c) {
 
     if (tty->active) {
         kcursor(tty->x, tty->y);
+
+        if (serial_is_initialized()) {
+            if (c == '\b' || c == '\n' || tty->y != old_y || (old_x == tty_cols - 1 && c != '\b')) {
+
+                tty_serial_redraw(tty);
+
+            } else {
+                tty_serial_color(tty->color);
+                serial_putc(c);
+                tty_serial_cursor(tty->x, tty->y);
+            }
+        }
     }
 }
 

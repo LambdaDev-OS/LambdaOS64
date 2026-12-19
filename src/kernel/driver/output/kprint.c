@@ -13,73 +13,10 @@
 #include <fbcolors.h>
 #include <tty.h>
 #include <ports.h>
+#include <serial.h>
 
 #define BOOT_INFO_ADDR 0x3000
 #define EARLY_LOG_SIZE 16384
-
-#define COM1 0x3F8
-#define SERIAL_TIMEOUT 100000
-
-static int serial_state = 0;
-
-static bool serial_wait(uint8_t mask) {
-    for (int i = 0; i < SERIAL_TIMEOUT; i++) {
-        if (inb(COM1 + 5) & mask) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-static void serial_init(void) {
-    outb(COM1 + 1, 0x00);
-    outb(COM1 + 3, 0x80);
-    outb(COM1 + 0, 0x01);
-    outb(COM1 + 1, 0x00);
-    outb(COM1 + 3, 0x03);
-    outb(COM1 + 2, 0xC7);
-
-    outb(COM1 + 4, 0x1E);
-    outb(COM1 + 0, 0xAE);
-
-    serial_state = (serial_wait(0x01) && inb(COM1 + 0) == 0xAE) ? 1 : -1;
-
-    outb(COM1 + 4, 0x0F);
-}
-
-static void serial_write(char c) {
-    if (serial_state != 1) {
-        return;
-    }
-
-    if (!serial_wait(0x20)) {
-        serial_state = -1;
-        return;
-    }
-
-    outb(COM1, (uint8_t)c);
-}
-
-static void serial_putc(char c) {
-    if (serial_state == 0) {
-        serial_init();
-    }
-
-    if (c == '\n') {
-        serial_write('\r');
-    }
-
-    serial_write(c);
-}
-
-static void serial_color(int ansi) {
-    serial_putc('\033');
-    serial_putc('[');
-    serial_putc('0' + ansi / 10);
-    serial_putc('0' + ansi % 10);
-    serial_putc('m');
-}
 
 static char early_log[EARLY_LOG_SIZE];
 static size_t early_len = 0;
@@ -170,7 +107,6 @@ void kprint(const char *s) {
     const char *start = s;
 
     while (*s) {
-
         uint8_t code = (uint8_t)*s;
 
         if (code >= 0x01 && code <= 0x08) {
@@ -201,7 +137,7 @@ void kprint(const char *s) {
                 s++;
                 continue;
             }
-            
+
             if (code >= 0x11 && code <= 0x18) {
                 DEFAULT_COLOR = vga_colors[code - 0x11 + 8];
                 s++;
@@ -209,6 +145,8 @@ void kprint(const char *s) {
             }
 
             vga_putc(*s++);
+        } else {
+            s++;
         }
     }
 
@@ -216,16 +154,18 @@ void kprint(const char *s) {
 }
 
 void check_video_mode(void) {
+    serial_init(); // Optional 
+
     if (boot_info->video_mode == VIDEO_MODE_FB) {
         fb_init();
 
         fb_clear_screen();
-        kprint("Copyright (C) LambdaOS64\n");
-        kprint("Using FB Mode!\n");
+        kprint(WHITE "Copyright (C) LambdaOS64\n");
+        kprint(WHITE "Using FB Mode!\n");
     } else if (boot_info->video_mode == VIDEO_MODE_TEXT) {
         clear_screen();
-        kprint("Copyright (C) LambdaOS64\n");
-        kprint("Using VGA Textmode!\n");
+        kprint(WHITE "Copyright (C) LambdaOS64\n");
+        kprint(WHITE "Using VGA Textmode!\n");
     }
 }
 

@@ -45,6 +45,7 @@ typedef UINT8 BOOLEAN;
 #define EfiLoaderData      4
 
 #define EFI_BUFFER_TOO_SMALL 0x8000000000000005ULL
+#define EFI_LOAD_ERROR ((EFI_STATUS)0x8000000000000001ULL)
 
 typedef struct {
     UINT32 Data1;
