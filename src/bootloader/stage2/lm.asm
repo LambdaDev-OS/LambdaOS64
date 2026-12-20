@@ -6,6 +6,6 @@ long_mode_entry:
     mov es, ax
     mov ss, ax
 
-    mov rsp, 0x9F000
+    mov rsp, 0x7F000
 
     jmp load_elf
