@@ -9,6 +9,7 @@
 #include <kprint.h>
 #include <string.h>
 #include <config_kernel.h>
+#include <colors.h>
 
 #define BYTES_PER_LINE 8
 #define READRAM_MAX 4096
@@ -991,6 +992,56 @@ void shell_rm(vfs_node_t *tty, char *path) {
     }
 }
 
+static void shell_print_padded(vfs_node_t *tty, const char *left, size_t width, const char *right) {
+    shell_print(tty, left);
+
+    size_t len = strlen(left);
+
+    while (len < width) {
+        shell_print(tty, " ");
+        len++;
+    }
+
+    shell_print(tty, "  ");
+    shell_print(tty, right);
+    shell_print(tty, "\n");
+}
+
+static void shell_os(vfs_node_t *tty) {
+    const char *logo[] = {
+    BLUE "        @@@@@\n"       WHITE
+        BLUE "           @@@\n"      WHITE
+        BLUE "           @@@@\n"     WHITE
+        BLUE "          @@@@@@\n"    WHITE
+        BLUE "         @@@@@@@\n"    WHITE
+        BLUE "        @@@@  @@@\n"   WHITE
+        BLUE "       @@@     @@@\n"  WHITE
+        BLUE "      @@@       @@@\n" WHITE
+        BLUE "     @@@        @@\n"  WHITE
+    };
+
+    const char *info[] = {
+        "LambdaOS64 System Information",
+        "------------------------------",
+        "",
+        "CPU: QEMU Virtual CPU",
+        "Vendor: AuthenticAMD",
+        "",
+        "Uptime: 1.79 seconds",
+        "",
+        "Memory: 510976 kB",
+        "Free: 0 kB",
+    };
+
+    shell_print(tty, "\n");
+
+    for (size_t i = 0; i < 10; i++) {
+        shell_print_padded(tty, logo[i], 20, info[i]);
+    }
+
+    shell_print(tty, "\n");
+}
+
 void shell_run(void) {
     // while (1) {}
     kclear_screen();
@@ -1037,7 +1088,7 @@ void shell_run(void) {
                 "view <files>, readram -addr <addr> -c <count>\n" 
                 "info registers, info registers -r <reg>\n"
                 "createfile <name> <text>, rm <file>\n" 
-                "readfile -path <file> -c <count>\n";
+                "readfile -path <file> -c <count> mkdir <dir>\n";
             vfs_write(tty1, h, strlen(h));
         } else if (strcmp(input, "clear") == 0) {
             tty_clear(terminal);
@@ -1084,7 +1135,17 @@ void shell_run(void) {
             shell_readfile(tty1, input + (input[8] ? 9 : 8));
         } else if (strncmp(input, "disasmram", 9) == 0 && (input[9] == ' ' || input[9] == '\0')) {
             shell_disasmram(tty1, input + (input[9] ? 10 : 9));
-        } else if (input[0] != '\0') {
+        } else if (strncmp(input, "mkdir ", 6) == 0) {
+            vfs_node_t *cwd = vfs_get_cwd();
+
+            if (cwd) {
+                vfs_mkdir(cwd, input + 6);
+            }
+        } else if (strcmp(input, "os") == 0) {
+            shell_os(tty1);
+        }
+        
+        else if (input[0] != '\0') {
             vfs_write(tty1, "Unknown command\n", 16);
         }
     }
