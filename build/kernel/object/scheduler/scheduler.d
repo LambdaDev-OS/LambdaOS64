@@ -7,9 +7,9 @@ build/kernel/object/scheduler/scheduler.o: \
  src/include/proc.h src/include/heap.h src/include/atomic.h \
  src/include/spinlock.h src/include/panic.h src/include/isr.h \
  src/include/gdt.h src/include/config_kernel.h src/include/storage.h \
- src/include/block.h src/include/fat12.h src/include/ramfs.h \
- src/include/devfs.h src/include/partition.h src/include/fat32.h \
- src/include/tsc.h
+ src/include/block.h src/include/ata.h src/include/fat12.h \
+ src/include/ramfs.h src/include/devfs.h src/include/partition.h \
+ src/include/fat32.h src/include/tsc.h
 src/include/paging.h:
 src/include/pmm.h:
 src/include/bootinfo.h:
@@ -34,6 +34,7 @@ src/include/gdt.h:
 src/include/config_kernel.h:
 src/include/storage.h:
 src/include/block.h:
+src/include/ata.h:
 src/include/fat12.h:
 src/include/ramfs.h:
 src/include/devfs.h:

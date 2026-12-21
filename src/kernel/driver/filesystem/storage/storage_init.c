@@ -23,14 +23,17 @@ int g_use_ahci = 0;
 int g_use_ata = 0;
 int port;
 
-typedef struct {
-    uint8_t port;
-    uint64_t sector_count;
-} ahci_disk_context_t;
-
 static ahci_disk_context_t ahci_contexts[32];
+static ata_disk_context_t ata_contexts[4];
+
 static block_device_t extra_ahci_disks[31];
+static block_device_t ata_disks[4];
+
 static char ahci_disk_names[32][4];
+
+static const char *ata_disk_names[4] = {
+    "hda", "hdb", "hdc", "hdd"
+};
 
 static int ahci_block_read(void *ctx, uint64_t lba, uint32_t count, void *buffer) {
     ahci_disk_context_t *disk = ctx;
@@ -86,63 +89,62 @@ static int ahci_block_write(void *ctx, uint64_t lba, uint32_t count, const void 
     return 0;
 }
 
-static int hda_block_read(void *ctx, uint64_t lba, uint32_t count, void *buffer) {
-    (void)ctx;
+static int ata_block_read(void *ctx, uint64_t lba, uint32_t count, void *buffer) {
+    ata_disk_context_t *disk = ctx;
 
-    if (!buffer || count == 0 || lba > UINT32_MAX) {
+    if (!disk || !buffer || count == 0) {
         return -1;
     }
 
     while (count > 0) {
-        uint8_t n = count > 16 ? 16 : (uint8_t)count;
+        uint8_t n = count > 255 ? 255 : (uint8_t)count;
 
-        if (ata_dma_read((uint32_t)lba, (uint8_t *)buffer, n) != 0) {
+        if (ata_read_device(&disk->device, lba, n, buffer) != 0) {
             return -1;
         }
 
         lba += n;
         count -= n;
-        buffer = (uint8_t *)buffer + n * 512;
+        buffer = (uint8_t *)buffer + (size_t)n * 512;
     }
 
     return 0;
 }
 
-static int hda_block_write(void *ctx, uint64_t lba, uint32_t count, const void *buffer) {
-    (void)ctx;
+static int ata_block_write(void *ctx, uint64_t lba, uint32_t count, const void *buffer) {
+    ata_disk_context_t *disk = ctx;
 
-    if (!buffer || count == 0 || lba > UINT32_MAX) {
+    if (!disk || !buffer || count == 0) {
         return -1;
     }
 
     while (count > 0) {
-        uint16_t n = count > 16 ? 16 : (uint16_t)count;
+        uint8_t n = count > 255 ? 255 : (uint8_t)count;
 
-        if (ata_dma_write((uint32_t)lba, n, buffer) != 0) {
+        if (ata_write_device(&disk->device, lba, n, buffer) != 0) {
             return -1;
         }
 
         lba += n;
         count -= n;
-        buffer = (const uint8_t *)buffer + n * 512;
+        buffer = (const uint8_t *)buffer + (size_t)n * 512;
     }
 
     return 0;
 }
 
-int mbr_matches_boot_disk(const uint8_t* mbr) {
+int mbr_matches_boot_disk(const uint8_t *mbr) {
+    if (!mbr || !boot_info) {
+        return 0;
+    }
+
     if (mbr[510] != 0x55 || mbr[511] != 0xAA) {
         return 0;
     }
 
     uint32_t signature = (uint32_t)mbr[0x1B8] | ((uint32_t)mbr[0x1B9] << 8) | ((uint32_t)mbr[0x1BA] << 16) | ((uint32_t)mbr[0x1BB] << 24);
-    uint32_t partition_lba = (uint32_t)mbr[0x1BE + 8] | ((uint32_t)mbr[0x1BE + 9] << 8) | ((uint32_t)mbr[0x1BE + 10] << 16) | ((uint32_t)mbr[0x1BE + 11] << 24);
 
-    if (signature != boot_info->mbr_signature) {
-        return 0;
-    }
-
-    return 1;
+    return signature == boot_info->mbr_signature;
 }
 
 void storage_init(void) {
@@ -222,28 +224,55 @@ void storage_init(void) {
             }
         }
     }
-
-    if (!g_use_ahci && pci_ide_found == 1) {
-        ata_device_info_t ata_info;
-
+    
+    if (pci_ide_found == 1) {
         ata_dma_init();
         atapi_init();
 
-        if (ata_find_boot_disk(&boot_ata_device) == 0 &&
-            ata_get_device_info(&ata_info) == 0) {
+        for (uint8_t channel = 0; channel < 2; channel++) {
+            for (uint8_t drive = 0; drive < 2; drive++) {
+                int index = channel * 2 + drive;
 
-            memset(&boot_disk, 0, sizeof(boot_disk));
+                ata_disk_context_t *ctx = &ata_contexts[index];
+                block_device_t *disk = &ata_disks[index];
 
-            boot_disk.name = "hda";
-            boot_disk.sector_size = ata_info.sector_size;
-            boot_disk.sector_count = ata_info.sector_count;
-            boot_disk.type = BLOCK_DEVICE_ATA;
-            boot_disk.read = hda_block_read;
-            boot_disk.write = hda_block_write;
-            boot_disk.ctx = &boot_ata_device;
+                memset(ctx, 0, sizeof(*ctx));
+                memset(disk, 0, sizeof(*disk));
 
-            g_use_ata = 1;
-            block_device_register(&boot_disk);
+                ctx->device.channel = ata_get_channel(channel);
+                ctx->device.drive = drive;
+
+                ata_device_info_t info;
+
+                if (ata_get_device_info_for(&ctx->device, &info) != 0) {
+                    continue;
+                }
+
+                if (info.sector_size != 512) {
+                    continue;
+                }
+
+                disk->name = ata_disk_names[index];
+                disk->sector_size = info.sector_size;
+                disk->sector_count = info.sector_count;
+                disk->type = BLOCK_DEVICE_ATA;
+                disk->read = ata_block_read;
+                disk->write = ata_block_write;
+                disk->ctx = ctx;
+
+                if (block_device_register(disk) == 0) {
+                    g_use_ata = 1;
+
+                    log_kernel("ATA: Registered %s\n", disk->name);
+                }
+
+                uint8_t mbr[512];
+
+                if (ata_read_device(&ctx->device, 0, 1, mbr) == 0 &&
+                    mbr_matches_boot_disk(mbr)) {
+                    log_kernel("ATA: Boot disk is %s\n", disk->name);
+                }
+            }
         }
     }
 }
