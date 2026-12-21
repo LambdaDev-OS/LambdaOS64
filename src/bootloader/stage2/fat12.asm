@@ -292,7 +292,7 @@ fat12_load_kernel:
     call disk_read_512
     jc .fat_error
 
-    mov word [fat_load_segment], 0x8000
+    mov word [fat_load_segment], 0x2000
     mov dword [fat_loaded_bytes], 0
     mov bx, [fat_kernel_cluster]
 

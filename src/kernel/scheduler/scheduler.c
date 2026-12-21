@@ -591,7 +591,6 @@ struct task *task_create(task_entry_t entry) {
     return task_create_name(entry, "unknown");
 }
 
-
 void systemmanager() {
     // Devfs
     vfs_register(&devfs);
@@ -618,34 +617,34 @@ void systemmanager() {
     // Root
     vfs_register(&fat32_fs);
 
-    char device_path_root[64];
+    if (g_root_partition) {
+        char device_path_root[64];
+        snprintf(device_path_root, sizeof(device_path_root), "/dev/%s", g_root_partition->block.name);
 
-    snprintf(device_path_root, sizeof(device_path_root), "/dev/%s", g_root_partition->block.name);
-
-    if (fat32_mount(device_path_root, "/")) {
-        log_kernel("FAT32 mount successful!\n");
+        if (fat32_mount(device_path_root, "/")) {
+            log_kernel("FAT32 mount successful!\n");
+        } else {
+            log_error("FAT32 mount failed!\n");
+        }
     } else {
-        log_kernel("FAT32 mount failed!\n");
-    }    
-
-    if (vfs_root) {
-        log_kernel("FAT32 mounted!\n");
-    } else {
-        log_error("FAT32 not mounted!\n");
+        log_error("No root partition, FAT32 skipped!\n");
     }
 
     // Boot
     vfs_mkdir(vfs_root, "boot");
     vfs_register(&fat12_fs);
-    
-    char device_path_boot[64];
 
-    snprintf(device_path_boot, sizeof(device_path_boot), "/dev/%s", g_boot_partition->block.name);
+    if (g_boot_partition) {
+        char device_path_boot[64];
+        snprintf(device_path_boot, sizeof(device_path_boot), "/dev/%s", g_boot_partition->block.name);
 
-    if (fat12_mount(device_path_boot, "/boot")) {
-        log_kernel("FAT12 mount successful!\n");
+        if (fat12_mount(device_path_boot, "/boot")) {
+            log_kernel("FAT12 mount successful!\n");
+        } else {
+            log_error("FAT12 mount failed!\n");
+        }
     } else {
-        log_kernel("FAT12 mount failed!\n");
+        log_error("No boot partition, FAT12 skipped!\n");
     }
 
     proc_init();

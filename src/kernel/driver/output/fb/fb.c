@@ -493,7 +493,7 @@ void fb_device_putc(int x, int y, char c, uint32_t color) {
 
         fb_device.text_buffer[y * 80 + x] = c;
 
-        uint8_t attr = (uint8_t)color;
+        uint8_t attr = vga_colors[color & 0x0F];
 
         VGA_TEXT_MEMORY[y * 80 + x] = (uint16_t)(uint8_t)c | ((uint16_t)attr << 8);
     }

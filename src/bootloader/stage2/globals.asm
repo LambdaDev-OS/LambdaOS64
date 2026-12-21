@@ -26,7 +26,7 @@ HIGH_PT_ADDR  equ 0x75000
 
 USER_PT_ADDR equ 0x76000
 
-KERNEL_ELF_BUFFER equ 0x80000
+KERNEL_ELF_BUFFER equ 0x20000
 CD_BOUNCE equ 0x6800
 
 FAT12_BPB    equ 0x4000
@@ -60,7 +60,7 @@ fat_data_start:      dd 0
 fat_partition_start: dd 0
 fat_kernel_cluster:  dw 0
 fat_kernel_size:     dd 0
-fat_load_segment:    dw 0x8000
+fat_load_segment:    dw 0x2000
 fat_loaded_bytes:    dd 0
 
 boot_drive: db 0
