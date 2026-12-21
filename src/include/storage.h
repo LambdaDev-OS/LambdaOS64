@@ -9,8 +9,9 @@ extern int g_use_ahci;
 extern int g_use_ata;
 
 extern block_device_t boot_disk;
+extern block_device_t rom_disk;
 
-void storage_init();
-int mbr_matches_boot_disk(const uint8_t* mbr);
+void storage_init(void);
+int mbr_matches_boot_disk(const uint8_t *mbr);
 
 #endif

@@ -201,6 +201,7 @@ void pci_scan(void) {
     pci_ide_found = 0;
     pci_ahci_found = 0;
     pci_nvme_found = 0;
+    pci_xhci_found = 0;
     pci_network_found = 0;
 
     for (uint16_t bus = 0; bus < 256; bus++) {

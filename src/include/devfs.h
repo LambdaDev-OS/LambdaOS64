@@ -23,6 +23,7 @@ extern filesystem_t devfs;
 void devfs_init(void);
 
 int devfs_read_blocks(vfs_node_t *node, uint64_t lba, uint32_t count, void *buffer);
+int devfs_write_blocks(vfs_node_t *node, uint64_t lba, uint32_t count, const void *buffer);
 
 extern bool devfs_active;
 

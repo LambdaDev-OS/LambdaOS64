@@ -208,6 +208,16 @@ vfs_node_t *devfs_register_device(const char *name, size_t (*read)(vfs_node_t *,
     return devfs_register_device_at(root, name, read, write, private_data);
 }
 
+block_device_t *devfs_get_block_device(vfs_node_t *node) {
+    if (!node || node->fs != &devfs || !node->internal) {
+        return NULL;
+    }
+
+    devfs_device_t *device = (devfs_device_t *)node->internal;
+
+    return (block_device_t *)device->private_data;
+}
+
 void devfs_init(void) {
     memset(&devfs_state, 0, sizeof(devfs_state));
 
