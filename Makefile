@@ -67,6 +67,7 @@ KERNEL_C_FILES = \
 	src/kernel/scheduler/scheduler.c \
 	src/kernel/shell/shell.c \
 	src/kernel/driver/output/serial.c \
+	src/kernel/driver/nvme/nvme.c \
 	src/kernel/usr/entry.c
 
 KERNEL_ASM_FILES = \
