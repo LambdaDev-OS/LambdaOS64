@@ -35,6 +35,24 @@ int ahci_init(void) {
     return 0;
 }
 
+int ahci_port_is_sata(int port_num) {
+    if (!hba || port_num < 0 || port_num >= 32) {
+        return 0;
+    }
+
+    volatile HBA_PORT *p = &hba->ports[port_num];
+
+    if ((p->ssts & 0x0F) != 3) {
+        return 0;
+    }
+
+    if (((p->ssts >> 8) & 0x0F) != 1) {
+        return 0;
+    }
+
+    return p->sig = 0x00000101;
+}
+
 static int ahci_stop_engine(volatile HBA_PORT *port) {
     port->cmd &= ~HBA_PORT_CMD_ST;
     port->cmd &= ~HBA_PORT_CMD_FRE;

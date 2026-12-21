@@ -164,7 +164,7 @@ config:
 	bash config.sh
 
 ahci:
-	@qemu-system-x86_64 -machine q35 -m 500M -drive file=build/fat.img,format=raw,if=none,id=disk0 -device ich9-ahci,id=ahci -device ide-hd,drive=disk0,bus=ahci.2 -device e1000,netdev=net0 -netdev user,id=net0 -serial stdio
+	@qemu-system-x86_64 -machine q35 -m 500M -drive file=build/fat.img,format=raw,if=none,id=disk0 -device ich9-ahci,id=ahci -device ide-hd,drive=disk0,bus=ahci.2 -serial stdio
 
 hda:
 	@qemu-system-x86_64 -hda build/fat.img -serial stdio
