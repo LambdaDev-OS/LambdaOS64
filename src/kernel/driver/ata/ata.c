@@ -483,47 +483,98 @@ int ata_get_device_info_for(ata_device_t *device, ata_device_info_t *info) {
     return 0;
 }
 
-int ata_read_device(ata_device_t *device, uint32_t lba, uint8_t count, uint8_t *buffer) {
+
+static int ata_transfer_device(ata_device_t *device, uint64_t lba, uint8_t count, uint8_t *buffer, bool write) {
     if (!device || !device->channel || !buffer || count == 0) {
         return -1;
     }
 
+    if (device->sector_size != 512) {
+        return -2;
+    }
+
+    if (lba >= device->sector_count || (uint64_t)count > device->sector_count - lba) {
+        return -3;
+    }
+
     uint16_t io = device->channel->io_base;
+    bool ext = device->lba48_supported;
 
-    if (lba > 0x0FFFFFFF || (uint64_t)lba + count > 0x10000000) {
-        return -1;
+    if (!ext && (lba > 0x0FFFFFFF || (uint64_t)count > 0x10000000ULL - lba))
+        return -4;
+
+    if (ext && lba > 0x0000FFFFFFFFFFFFULL)
+        return -4;
+
+    if (ata_wait_ready_timeout(io + 7, 10000) != 0)
+        return -5;
+
+    if (ext) {
+        outb(io + 2, 0);
+        outb(io + 3, (uint8_t)(lba >> 24));
+        outb(io + 4, (uint8_t)(lba >> 32));
+        outb(io + 5, (uint8_t)(lba >> 40));
+
+        outb(io + 2, count);
+        outb(io + 3, (uint8_t)lba);
+        outb(io + 4, (uint8_t)(lba >> 8));
+        outb(io + 5, (uint8_t)(lba >> 16));
+
+        outb(io + 6, 0x40 | (device->drive << 4));
+        outb(io + 7, write ? 0x34 : 0x24);
+    } else {
+        outb(io + 6, 0xE0 | (device->drive << 4) | ((lba >> 24) & 0x0F));
+        outb(io + 2, count);
+        outb(io + 3, (uint8_t)lba);
+        outb(io + 4, (uint8_t)(lba >> 8));
+        outb(io + 5, (uint8_t)(lba >> 16));
+        outb(io + 7, write ? 0x30 : 0x20);
     }
 
-    outb(io + 6, 0xE0 | (device->drive << 4) | ((lba >> 24) & 0x0F));
-
-    if (ata_wait_ready_timeout(io + 7, 10000) != 0) {
-        return -1;
-    }
-
-    outb(io + 2, count);
-    outb(io + 3, (uint8_t)lba);
-    outb(io + 4, (uint8_t)(lba >> 8));
-    outb(io + 5, (uint8_t)(lba >> 16));
-    outb(io + 7, 0x20);
-
-    for (uint8_t s = 0; s < count; s++) {
+    for (uint32_t s = 0; s < count; s++) {
         if (ata_wait_ready_timeout(io + 7, 150000) != 0) {
-            return -1;
+            return -6;
         }
 
         if (ata_wait_drq_timeout(io + 7, 15000) != 0) {
-            return -1;
+            return -7;
         }
 
-        for (int i = 0; i < 256; i++) {
-            uint16_t data = inw(io);
+        uint8_t *sector = buffer + (size_t)s * 512;
 
-            buffer[s * 512 + i * 2] = data & 0xFF;
-            buffer[s * 512 + i * 2 + 1] = data >> 8;
+        for (int i = 0; i < 256; i++) {
+            if (write) {
+                uint16_t value = (uint16_t)sector[i * 2] | ((uint16_t)sector[i * 2 + 1] << 8);
+
+                outw(io, value);
+            } else {
+                uint16_t value = inw(io);
+                sector[i * 2] = (uint8_t)value;
+                sector[i * 2 + 1] = (uint8_t)(value >> 8);
+            }
+        }
+    }
+
+    if (ata_wait_ready_timeout(io + 7, 150000) != 0) {
+        return -8;
+    }
+
+    if (write) {
+        outb(io + 7, ext ? 0xEA : 0xE7);
+        if (ata_wait_ready_timeout(io + 7, 150000) != 0) {
+            return -9;
         }
     }
 
     return 0;
+}
+
+int ata_read_device(ata_device_t *device, uint64_t lba, uint8_t count, uint8_t *buffer) {
+    return ata_transfer_device(device, lba, count, buffer, false);
+}
+
+int ata_write_device(ata_device_t *device, uint64_t lba, uint8_t count, const uint8_t *buffer) {
+    return ata_transfer_device(device, lba, count, (uint8_t *)buffer, true);
 }
 
 int ata_find_boot_disk(ata_device_t *device) {
@@ -544,8 +595,16 @@ int ata_find_boot_disk(ata_device_t *device) {
             device->channel = &ata_channels[channel];
             device->drive = drive;
 
-            if (ata_read_device(device, 0, 1, mbr) != 0)
+            ata_device_info_t info;
+
+            if (ata_get_device_info_for(device, &info) != 0) {
                 continue;
+            }
+
+            if (ata_read_device(device, 0, 1, mbr) != 0) {
+                log_error("ATA: MBR read failed!\n");
+                continue;
+            }
 
             if (mbr_matches_boot_disk(mbr)) {
                 return 0;

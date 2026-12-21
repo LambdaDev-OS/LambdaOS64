@@ -72,8 +72,8 @@ int ata_identify(uint16_t *identify);
 int ata_get_device_info(ata_device_info_t *info);
 int ata_find_boot_disk(ata_device_t *device);
 int ata_get_device_info_for(ata_device_t *device, ata_device_info_t *info);
-int ata_read_device(ata_device_t *device, uint32_t lba, uint8_t count, uint8_t *buffer);
-int ata_write_device(ata_device_t *device, uint32_t lba, uint8_t count, const uint8_t *buffer);
+int ata_read_device(ata_device_t *device, uint64_t lba, uint8_t count, uint8_t *buffer);
+int ata_write_device(ata_device_t *device, uint64_t lba, uint8_t count, const uint8_t *buffer);
 
 size_t devhda_write(vfs_node_t *node, const void *buf, size_t len);
 size_t devhda_read(vfs_node_t *node, void *buf, size_t len);
