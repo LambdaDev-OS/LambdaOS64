@@ -432,6 +432,55 @@ int ata_get_device_info(ata_device_info_t *info) {
     return 0;
 }
 
+int ata_get_device_info_for(ata_device_t *device, ata_device_info_t *info) {
+    if (!device || !device->channel || !info || device->drive > 1) {
+        return -1;
+    }
+
+    uint16_t identify[256] __attribute__((aligned(16)));
+
+    if (ata_identify_device(device->channel, device->drive, identify) != 0) {
+        return -2;
+    }
+
+    memset(info, 0, sizeof(*info));
+
+    info->lba48_supported = (identify[83] & (1 << 10)) != 0;
+
+    if (info->lba48_supported) {
+        info->sector_count = ((uint64_t)identify[103] << 48) | ((uint64_t)identify[102] << 32) | ((uint64_t)identify[101] << 16) | identify[100];
+    } else {
+        info->sector_count = ((uint64_t)identify[61] << 16 | identify[60]);
+    }
+
+    info->sector_size = 512;
+
+    uint16_t word106 = identify[106];
+
+    if ((word106 & 0xC000) == 0x4000 && (word106 & (1 << 12))) {
+        uint32_t logical_words = ((uint32_t)identify[118] << 16) | identify[117];
+
+        if (logical_words != 0 && logical_words <= UINT32_MAX / 2) {
+            info->sector_size = logical_words * 2;
+        }
+    }
+
+    if (info->sector_count == 0 || info->sector_size == 0) {
+        return -3;
+    }
+
+    if (info->sector_count > UINT64_MAX / info->sector_size) {
+        return -4;
+    }
+
+    info->capacity_bytes = info->sector_count * info->sector_size;
+
+    device->sector_size = info->sector_size;
+    device->sector_count = info->sector_count;
+
+    return 0;
+}
+
 int ata_read_device(ata_device_t *device, uint32_t lba, uint8_t count, uint8_t *buffer) {
     if (!device || !device->channel || !buffer || count == 0) {
         return -1;
