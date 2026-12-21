@@ -4,7 +4,8 @@ build/kernel/object/driver/filesystem/storage/storage_init.o: \
  src/include/storage.h src/include/block.h src/include/usb.h \
  src/include/kprint.h src/include/kcolors.h src/include/string.h \
  src/include/tty.h src/include/colors.h src/include/pci.h \
- src/include/ahci.h src/include/devfs.h src/include/partition.h
+ src/include/ahci.h src/include/devfs.h src/include/partition.h \
+ src/include/nvme.h
 src/include/atapi.h:
 src/include/ata.h:
 src/include/vfs.h:
@@ -21,3 +22,4 @@ src/include/pci.h:
 src/include/ahci.h:
 src/include/devfs.h:
 src/include/partition.h:
+src/include/nvme.h:

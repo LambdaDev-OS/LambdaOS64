@@ -14,6 +14,7 @@
 #include <partition.h>
 #include <block.h>
 #include <string.h>
+#include <nvme.h>
 
 block_device_t boot_disk;
 block_device_t rom_disk;
@@ -149,6 +150,12 @@ int mbr_matches_boot_disk(const uint8_t *mbr) {
 
 void storage_init(void) {
     pci_scan();
+
+    if (pci_nvme_found) {
+        if (nvme_init() != 0) {
+            log_error("NVMe: Initialization failed!\n");
+        }
+    }
 
     if (pci_ahci_found == 1 && ahci_init() == 0) {
         int boot_port = ahci_find_port();

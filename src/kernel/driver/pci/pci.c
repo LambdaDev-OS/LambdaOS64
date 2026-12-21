@@ -5,20 +5,22 @@
 #include <kprint.h>
 #include <colors.h>
 
-#define PCI_CONFIG_ADDRESS 0xCF8
-#define PCI_CONFIG_DATA    0xCFC
-
 int pci_ahci_found = 0;
+int pci_nvme_found = 0;
+int pci_network_found = 0;
+int pci_xhci_found = 0;
+int pci_ide_found = 0;
+
 uint8_t pci_ahci_bus = 0;
 uint8_t pci_ahci_slot = 0;
 uint8_t pci_ahci_func = 0;
 
-int pci_nvme_found = 0;
+
 uint8_t pci_nvme_bus = 0;
 uint8_t pci_nvme_slot = 0;
 uint8_t pci_nvme_func = 0;
 
-int pci_network_found = 0;
+
 uint8_t pci_network_bus = 0;
 uint8_t pci_network_slot = 0;
 uint8_t pci_network_func = 0;
@@ -27,15 +29,17 @@ uint16_t pci_network_vendor = 0;
 uint16_t pci_network_device = 0;
 uint8_t pci_network_subclass = 0;
 
-int pci_xhci_found = 0;
 uint8_t pci_xhci_bus = 0;
 uint8_t pci_xhci_slot = 0;
 uint8_t pci_xhci_func = 0;
 
-int pci_ide_found = 0;
 uint8_t pci_ide_bus = 0;
 uint8_t pci_ide_slot = 0;
 uint8_t pci_ide_func = 0;
+
+pci_nvme_controller_t pci_nvme_controllers[PCI_MAX_NVME_CONTROLLERS];
+
+uint32_t pci_nvme_controller_count = 0;
 
 static uint32_t pci_make_address(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset) {
     return (uint32_t)((1U << 31) | ((uint32_t)bus  << 16) | ((uint32_t)slot << 11) | ((uint32_t)func << 8)  | (offset & 0xFC));
@@ -76,8 +80,8 @@ uint8_t pci_header_type() {
 void pci_enable_mmio_busmaster(uint8_t bus, uint8_t slot, uint8_t func) {
     uint16_t command = pci_read_word(bus, slot, func, 0x04);
 
-    command |= (1u << 1); // Memory Space Enable
-    command |= (1u << 2); // Bus Master Enable
+    command |= (1u << 1);
+    command |= (1u << 2);
 
     pci_write_word(bus, slot, func, 0x04, command);
 }
