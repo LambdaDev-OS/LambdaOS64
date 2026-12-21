@@ -478,6 +478,8 @@ int ata_get_device_info_for(ata_device_t *device, ata_device_info_t *info) {
     device->sector_size = info->sector_size;
     device->sector_count = info->sector_count;
 
+    device->lba48_supported = info->lba48_supported;
+
     return 0;
 }
 
