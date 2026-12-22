@@ -39,6 +39,13 @@ section .data
 e820_entries: dw 0
 
 video_mode: db 0
+
+vbe_version: dw 0
+mode_ptr:    dd 0
+best_mode:   dw 0
+best_score:  dd 0
+msg_vbe_fail: db "VBE failed, using text mode", 13, 10, 0
+
 msg: db "Booting...", 13, 10, 0
 msg_fat_error: db "FAT12 read error!", 13, 10, 0
 msg_fat_table_error: db "FAT Table read error!", 13, 10, 0
@@ -91,7 +98,6 @@ DAP_CD:
     dw 0
     dq 0
 
-; Kernel
 kernel_filename: db "KERNEL  ELF"
 
 section .text

@@ -23,7 +23,6 @@ start:
     and al, 0xFE
     out 0x92, al
 .a20_done:
-
     mov si, msg
 
 .print:
@@ -59,7 +58,7 @@ start:
 
 .cdrom:
     mov byte [boot_media_flag], 1
-    mov word [dap + 2], 4
+    mov word [dap + 2], 16
     mov dword [dap + 8], 3
 
     jmp .read

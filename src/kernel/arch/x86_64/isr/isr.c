@@ -93,5 +93,5 @@ void isr_common_handler(uint64_t vector, uint64_t error_code, void* frame_ptr_ra
 }
 
 void enable_interrupts() {
-    asm volatile ("sti");
+    asm volatile("sti");
 }

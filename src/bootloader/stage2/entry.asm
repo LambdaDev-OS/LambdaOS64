@@ -22,11 +22,6 @@ start:
     call detect_media
 
     call get_e820
-    call get_fb_info
-    call vesa_string
-    call get_fb_mode_info
-    call set_fb_mode
-    ; call set_text_mode
 
     xor ax, ax
     mov es, ax
@@ -35,9 +30,7 @@ start:
     mov cx, 1
     call disk_read_512
 
-    call init_boot_info
     call fat12_find_partition
-    call save_boot_partition_lba
     call fat12_parse_bpb
     call fat12_read_root
     call fat12_find_kernel
@@ -45,6 +38,11 @@ start:
 
     mov si, msg_fat_ok
     call print
+
+    call init_video
+    ; call set_text_mode
+    call init_boot_info
+    call save_boot_partition_lba
 
     call enter_protected_mode
 
