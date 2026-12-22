@@ -33,17 +33,26 @@ void *phys_to_virt(uint64_t phys) {
 }
 
 static uint64_t *new_table(uint64_t *phys_out) {
-    uint64_t *t = alloc_page();
-    
-    if (!t) {
-        return 0;
+    uint64_t *t;
+
+    if (paging_live) {
+        uint64_t phys = pmm_alloc_page();
+        
+        if (!phys) {
+            return 0;
+        }
+        t = phys_to_virt(phys);
+
+        *phys_out = phys;
+    } else {
+        t = alloc_page();
+        if (!t) {
+            return 0;
+        }
+        *phys_out = kvirt_to_phys(t);
     }
 
-    for (int i = 0; i < 512; i++) {
-        t[i] = 0;
-    }
-
-    *phys_out = kvirt_to_phys(t);
+    memset(t, 0, PAGE_SIZE);
 
     return t;
 }

@@ -27,7 +27,7 @@ typedef enum {
 
 typedef void (*task_entry_t)(void);
 
-__attribute__((noreturn)) void task_ext(void);
+__attribute__((noreturn)) void task_exit(void);
 
 struct user_memory {
     uint64_t heap_start;
