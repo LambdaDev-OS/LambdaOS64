@@ -95,10 +95,7 @@ struct context {
 };
 
 bool user_memory_init(void);
-bool user_heap_create(struct task *task, size_t size);
 bool user_stack_create(struct task *task, uint64_t stack_top, size_t size);
-
-void *user_heap_sbrk(struct task *task, size_t size);
 
 void task_init(struct task *task);
 

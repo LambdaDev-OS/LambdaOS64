@@ -8,6 +8,7 @@
 #include <kprint.h>
 #include <panic.h>
 #include <hhdm.h>
+#include <task.h>
 
 static heap_block_t *heap_head;
 static heap_block_t *first_block = NULL;
@@ -193,4 +194,52 @@ void *kcalloc(size_t count, size_t size) {
     }
 
     return ptr;
+}
+
+bool user_heap_create(struct task *task) {
+    if (!task || !task->cr3 || !task->user_mem.stack_top) {
+        return false;
+    }
+
+    uint64_t start = task->user_mem.stack_top + PAGE_SIZE;
+
+    task->user_mem.heap_start = start;
+    task->user_mem.heap_break = start;
+    task->user_mem.heap_mapped_end = start;
+    task->user_mem.heap_limit = USER_SPACE_END;
+    task->user_mem.heap_size = 0;
+
+    return true;
+}
+
+void *user_heap_sbrk(struct task *task, size_t size) {
+    if (!task || !task->cr3 || size > task->user_mem.heap_limit - task->user_mem.heap_break) {
+        return NULL;
+    }
+
+    uint64_t *root = (uint64_t *)phys_to_virt(task->cr3);
+    uint64_t old_break = task->user_mem.heap_break;
+    uint64_t new_break = old_break + size;
+
+    while (task->user_mem.heap_mapped_end < new_break) {
+        uint64_t phys = pmm_alloc_page();
+
+        if (!phys) {
+            return NULL;
+        }
+
+        memset(phys_to_virt(phys), 0, PAGE_SIZE);
+
+        if (!map_page_in(root, task->user_mem.heap_mapped_end, phys, PAGE_PRESENT | PAGE_RW | PAGE_USER)) {
+            pmm_free_page(phys);
+            return NULL;
+        }
+
+        task->user_mem.heap_mapped_end += PAGE_SIZE;
+    }
+
+    task->user_mem.heap_break = new_break;
+    task->user_mem.heap_size = new_break - task->user_mem.heap_start;
+
+    return (void*)old_break;
 }

@@ -67,7 +67,7 @@ void isr_common_handler(uint64_t vector, uint64_t error_code, void* frame_ptr_ra
 
     if (vector == 14) {
         if ((r->cs & 3) == 3) {
-            log_error("Segfault\n");
+            log_error("Segfault!\n");
             task_exit();
         }
         panic_ex("PAGE FAULT", vector, error_code, &f);
