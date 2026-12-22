@@ -22,7 +22,6 @@ efi_entry:
     jz .stack_failed
 
     mov rsp, rax
-
     and rsp, -16
     sub rsp, 32
 

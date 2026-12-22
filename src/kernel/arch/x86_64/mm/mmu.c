@@ -37,7 +37,7 @@ static uint64_t *new_table(uint64_t *phys_out) {
 
     if (paging_live) {
         uint64_t phys = pmm_alloc_page();
-        
+
         if (!phys) {
             return 0;
         }
@@ -259,7 +259,7 @@ uint64_t get_max_ram_address(void) {
         memcpy(&lenght, ptr + 8, 8);
         memcpy(&type, ptr + 16, 4);
 
-        if (type == 1 && lenght != 0 && base <= UINT16_MAX - lenght) {
+        if (type == 1 && lenght != 0 && base <= UINT64_MAX - lenght) {
             uint64_t end = base + lenght;
 
             if (end > max_addr) {
