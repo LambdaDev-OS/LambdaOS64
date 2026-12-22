@@ -41,7 +41,7 @@ get_e820:
 
 .e820_done:
     mov ax, [e820_entries]
-    mov [es:BOOT_INFO_ADDR + 0x1C], ax
+    mov [es:BOOT_INFO_ADDR + 0xA34], ax
 
     pop es
     pop ds

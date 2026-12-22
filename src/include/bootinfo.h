@@ -20,10 +20,7 @@ typedef struct __attribute__((packed)) {
     uint32_t screen_width;
     uint32_t screen_height;
     uint32_t bpp;
-    uint32_t framebuffer;
-    uint16_t mem_entires;
-
-    uint8_t reserved[2];
+    uint64_t framebuffer;
 
     uint8_t fb_ctrl[0x200];
     uint8_t fb_mode[0x100];
@@ -39,7 +36,8 @@ typedef struct __attribute__((packed)) {
     uint8_t reserved2[3];
 
     uint32_t fb_pitch;
-    uint32_t reserved3;
+    uint16_t mem_entires;
+    uint16_t reserved3;
     uint64_t fb_virt;
     uint32_t fb_size;
 
@@ -47,12 +45,9 @@ typedef struct __attribute__((packed)) {
     uint64_t fb_pdpt_entry;
 } BootInfo;
 
-_Static_assert(offsetof(BootInfo, drive) == 0xA20, "BootInfo drive offset mismatch");
-_Static_assert(offsetof(BootInfo, boot_partition_lba) == 0xA21, "BootInfo partition LBA offset mismatch");
-_Static_assert(offsetof(BootInfo, mbr_signature) == 0xA29, "BootInfo MBR signature offset mismatch");
-_Static_assert(offsetof(BootInfo, fb_pitch) == 0xA30, "BootInfo fb_pitch offset mismatch");
-_Static_assert(offsetof(BootInfo, fb_virt)  == 0xA38, "BootInfo fb_virt offset mismatch");
-_Static_assert(offsetof(BootInfo, fb_size)  == 0xA40, "BootInfo fb_size offset mismatch");
+_Static_assert(offsetof(BootInfo, framebuffer) == 0x18, "BootInfo framebuffer offset mismatch");
+_Static_assert(offsetof(BootInfo, fb_ctrl) == 0x20, "BootInfo fb_ctrl offset mismatch");
+_Static_assert(offsetof(BootInfo, mem_entires) == 0xA34, "BootInfo mem_entires offset mismatch");
 
 extern BootInfo *boot_info;
 

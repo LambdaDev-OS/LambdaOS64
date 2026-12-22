@@ -21,7 +21,7 @@ typedef struct {
     uint16_t width;
     uint16_t height;
     uint8_t  bpp;
-    uint32_t physbase;
+    uint64_t physbase;
 
     volatile uint8_t *base;
 

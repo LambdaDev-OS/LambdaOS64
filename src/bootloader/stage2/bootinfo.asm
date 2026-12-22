@@ -21,6 +21,7 @@ init_boot_info:
 
     mov eax, [es:BOOT_FB_MODE + 0x28]
     mov [es:BOOT_INFO_ADDR + 0x18], eax
+    mov dword [es:BOOT_INFO_ADDR + 0x1C], 0
 
     movzx eax, word [es:BOOT_FB_MODE + 0x10]
     mov [es:BOOT_FB_PITCH], eax

@@ -108,8 +108,7 @@ setup_fb_mapping:
     mov ecx, 512
 
 .count_ok:
-
-    xor esi, esi
+    mov esi, [BOOT_INFO_ADDR + 0x1C]
     mov edi, FB_PD_ADDR
 
 .map_fb_2m:
