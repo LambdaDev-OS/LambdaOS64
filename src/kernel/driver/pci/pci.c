@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <kprint.h>
 #include <colors.h>
+#include <heap.h>
 
 int pci_ahci_found = 0;
 int pci_nvme_found = 0;
@@ -40,6 +41,55 @@ uint8_t pci_ide_func = 0;
 pci_nvme_controller_t pci_nvme_controllers[PCI_MAX_NVME_CONTROLLERS];
 
 uint32_t pci_nvme_controller_count = 0;
+
+pci_ide_controller_t *pci_ide_controllers = NULL;
+
+uint32_t pci_ide_controller_count = 0;
+
+static pci_ide_controller_t *pci_ide_controllers_tail = NULL;
+
+static void pci_ide_clear_controllers(void) {
+    pci_ide_controller_t *current = pci_ide_controllers;
+
+    while (current) {
+        pci_ide_controller_t *next = current->next;
+
+        kfree(current);
+
+        current = next;
+    }
+
+    pci_ide_controllers = NULL;
+    pci_ide_controllers_tail = NULL;
+    pci_ide_controller_count = 0;
+}
+
+static void pci_ide_add_controller(uint8_t bus, uint8_t slot, uint8_t func, uint16_t vendor, uint16_t device, uint8_t prog_if, uint8_t subclass) {
+    pci_ide_controller_t *controller = kmalloc(sizeof(pci_ide_controller_t));
+
+    if (!controller) {
+        log_error("Failed to allocate IDE controller entry!\n");
+        return;
+    }
+
+    controller->bus = bus;
+    controller->slot = slot;
+    controller->func = func;
+    controller->vendor_id = vendor;
+    controller->device_id = device;
+    controller->prog_if = prog_if;
+    controller->subclass = subclass;
+    controller->next = NULL;
+
+    if (!pci_ide_controllers) {
+        pci_ide_controllers = controller;
+    } else {
+        pci_ide_controllers_tail->next = controller;
+    }
+
+    pci_ide_controllers_tail = controller;
+    pci_ide_controller_count++;
+}
 
 static uint32_t pci_make_address(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset) {
     return (uint32_t)((1U << 31) | ((uint32_t)bus  << 16) | ((uint32_t)slot << 11) | ((uint32_t)func << 8)  | (offset & 0xFC));
@@ -128,7 +178,10 @@ void pci_scan_function(uint8_t bus, uint8_t slot, uint8_t func) {
         }
     }
 
+    // IDE/ATA
     if (class_code == 0x01 && subclass == 0x01) {
+        uint16_t device = pci_read_word(bus, slot, func, 0x02);
+
         if (!pci_ide_found) {
             pci_ide_found = 1;
 
@@ -136,6 +189,8 @@ void pci_scan_function(uint8_t bus, uint8_t slot, uint8_t func) {
             pci_ide_slot = slot;
             pci_ide_func = func;
         }
+
+        pci_ide_add_controller(bus, slot, func, vendor, device, prog_if, subclass);
     }
 
 
@@ -202,19 +257,25 @@ void pci_scan_bus(uint8_t bus) {
 }
 
 void pci_scan(void) {
+    pci_ide_clear_controllers();
+
     pci_ide_found = 0;
     pci_ahci_found = 0;
     pci_nvme_found = 0;
     pci_xhci_found = 0;
     pci_network_found = 0;
 
+    pci_nvme_controller_count = 0;
+
     for (uint16_t bus = 0; bus < 256; bus++) {
         for (uint8_t slot = 0; slot < 32; slot++) {
             for (uint8_t func = 0; func < 8; func++) {
-                pci_scan_function(bus, slot, func);
+                pci_scan_function((uint8_t)bus, slot, func);
             }
         }
     }
+
+    log_kernel("PCI: IDE controller scan completed!\n");
 }
 
 void pci_enable_msi(uint8_t bus, uint8_t slot, uint8_t func, uint8_t vector) {
