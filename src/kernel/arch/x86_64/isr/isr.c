@@ -42,6 +42,36 @@ int register_irq_shared_handler(uint8_t irq, irq_shared_handler_t handler, void 
     return 0;
 }
 
+int pci_unmask_irq(uint8_t irq) {
+    if (irq >= 16) {
+        return -1;
+    }
+
+    uint64_t flags;
+
+    asm volatile("pushfq\n\t" "popq %0\n\t" "cli" : "=r"(flags) :: "memory");
+
+    if (irq >= 8) {
+        uint8_t slave_mask = inb(0xA1);
+        slave_mask &= ~(1 << (irq - 8));
+        outb(0xA1, slave_mask);
+
+        uint8_t master_mask = inb(0x21);
+        master_mask &= ~(1 << 2);
+        outb(0x21, master_mask);
+    } else {
+        uint8_t master_mask = inb(0x21);
+        master_mask &= ~(1 << irq);
+        outb(0x21, master_mask);
+    }
+
+    if (flags & (1ULL << 9)) {
+        asm volatile("sti" ::: "memory");
+    }
+
+    return 0;
+}
+
 void register_interrupt_handler(uint8_t n, isr_handler_t handler) {
     interrupt_handlers[n] = handler;
 }

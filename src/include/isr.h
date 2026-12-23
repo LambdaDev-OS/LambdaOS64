@@ -48,6 +48,7 @@ typedef struct irq_shared_entry {
 } irq_shared_entry_t;
 
 int register_irq_shared_handler(uint8_t irq, irq_shared_handler_t handler, void *context);
+int pic_unmask_irq(uint8_t irq);
 
 void isr_install();
 void enable_interrupts();

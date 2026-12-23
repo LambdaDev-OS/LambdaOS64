@@ -33,7 +33,17 @@
 #define HBA_PxIS_DMPS    (1U << 7)
 #define HBA_PxIS_TFES    (1U << 30)
 
-#define HBA_PxIE_DEFAULT (HBA_PxIS_DHRS | HBA_PxIS_TFES)
+#define HBA_PxIE_DEFAULT ( \
+    HBA_PxIS_DHRS | \
+    HBA_PxIS_DPS  | \
+    HBA_PxIS_UFS  | \
+    HBA_PxIS_TFES | \
+    (1U << 24)    | \
+    (1U << 26)    | \
+    (1U << 27)    | \
+    (1U << 28)    | \
+    (1U << 29)    \
+)
 
 #define AHCI_FIS_TYPE_REG_H2D 0x27
 #define AHCI_FIS_TYPE_REG_D2H 0x34
@@ -207,6 +217,9 @@ typedef struct {
 _Static_assert(sizeof(HBA_MEM_HEAD) == 0x100, "HBA_MEM_HEAD size wrong!\n");
 _Static_assert(sizeof(HBA_PORT) == 0x80, "HBA_PORT size wrong!\n");
 _Static_assert(offsetof(HBA_MEM, ports) == 0x100, "HBA Ports offset wrong!\n");
+
+extern ahci_controller_t *ahci_controllers;
+extern uint32_t ahci_controller_count;
 
 extern int ahci_disk_port;
 
