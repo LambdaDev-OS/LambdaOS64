@@ -261,29 +261,34 @@ static int ahci_port_setup(ahci_port_context_t *p) {
 }
 
 static int ahci_wait(ahci_port_context_t *p) {
+    if (!p || !p->controller ||
+        p->controller->irq_line < 3 ||
+        p->controller->irq_line > 15) {
+        return -1;
+    }
+
     uint64_t flags;
     asm volatile("pushfq; popq %0" : "=r"(flags));
-    bool irqs_on = flags & (1ULL << 9);
-    bool sleep = irqs_on && p->controller->irq_line != 0;
+
+    bool irqs_on = (flags & (1ULL << 9)) != 0;
     uint64_t start = rdtsc();
 
     for (;;) {
         asm volatile("cli");
 
-        if (!sleep) {
+        if (!irqs_on) {
             ahci_irq_handler(p->controller->irq_line, p->controller);
         }
 
-        if (p->command_error || p->command_completed || tsc_timeout(10000, start)) {
+        if (p->command_error ||
+            p->command_completed ||
+            tsc_timeout(10000, start)) {
             break;
         }
 
-        if (sleep) {
+        if (irqs_on) {
             asm volatile("sti; hlt");
         } else {
-            if (irqs_on) {
-                asm volatile("sti");
-            }
             asm volatile("pause");
         }
     }
