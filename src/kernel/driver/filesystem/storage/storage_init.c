@@ -15,6 +15,7 @@
 #include <block.h>
 #include <string.h>
 #include <nvme.h>
+#include <heap.h>
 
 block_device_t boot_disk;
 block_device_t rom_disk;
@@ -25,16 +26,10 @@ int g_use_ata = 0;
 int port;
 
 static ahci_disk_context_t ahci_contexts[32];
-static ata_disk_context_t ata_contexts[4];
 
 static block_device_t extra_ahci_disks[31];
-static block_device_t ata_disks[4];
 
 static char ahci_disk_names[32][4];
-
-static const char *ata_disk_names[4] = {
-    "hda", "hdb", "hdc", "hdd"
-};
 
 static int ahci_block_read(void *ctx, uint64_t lba, uint32_t count, void *buffer) {
     ahci_disk_context_t *disk = ctx;
@@ -233,52 +228,66 @@ void storage_init(void) {
     }
     
     if (pci_ide_found == 1) {
-        ata_dma_init();
+        ata_probe_channels();
         atapi_init();
 
-        for (uint8_t channel = 0; channel < 2; channel++) {
-            for (uint8_t drive = 0; drive < 2; drive++) {
-                int index = channel * 2 + drive;
+        size_t drives = ata_channel_count * 2;
+        ata_disk_context_t *ata_contexts = kcalloc(drives, sizeof(*ata_contexts));
+        block_device_t *ata_disks = kcalloc(drives, sizeof(*ata_disks));
+        char (*names)[5] = kcalloc(drives, sizeof(*names));
 
-                ata_disk_context_t *ctx = &ata_contexts[index];
-                block_device_t *disk = &ata_disks[index];
+        if (!ata_contexts || !ata_disks || !names) {
+            return;
+        }
 
-                memset(ctx, 0, sizeof(*ctx));
-                memset(disk, 0, sizeof(*disk));
+        for (size_t index = 0; index < drives; index++) {
+            ata_disk_context_t *ctx = &ata_contexts[index];
+            block_device_t *disk = &ata_disks[index];
+            char *name = names[index];
 
-                ctx->device.channel = ata_get_channel(channel);
-                ctx->device.drive = drive;
+            name[0] = 'h';
+            name[1] = 'd';
 
-                ata_device_info_t info;
+            if (index < 26) {
+                name[2] = 'a' + index;
+            } else {
+                name[2] = 'a' + index / 26 - 1;
+                name[3] = 'a' + index % 26;
+            }
 
-                if (ata_get_device_info_for(&ctx->device, &info) != 0) {
-                    continue;
+            ctx->device.channel = ata_get_channel(index / 2);
+            ctx->device.drive = index % 2;
+
+            ata_device_info_t info;
+
+            if (ata_get_device_info_for(&ctx->device, &info) != 0 || info.sector_size != 512) {
+                continue;
+            }
+
+            disk->name = name;
+            disk->sector_size = info.sector_size;
+            disk->sector_count = info.sector_count;
+            disk->type = BLOCK_DEVICE_ATA;
+            disk->read = ata_block_read;
+            disk->write = ata_block_write;
+            disk->ctx = ctx;
+
+            if (block_device_register(disk) == 0) {
+                g_use_ata = 1;
+
+                if (!boot_ata_device.channel) {
+                    boot_ata_device = ctx->device;
                 }
 
-                if (info.sector_size != 512) {
-                    continue;
-                }
+                log_kernel("ATA: Registered %s\n", disk->name);
+            }
 
-                disk->name = ata_disk_names[index];
-                disk->sector_size = info.sector_size;
-                disk->sector_count = info.sector_count;
-                disk->type = BLOCK_DEVICE_ATA;
-                disk->read = ata_block_read;
-                disk->write = ata_block_write;
-                disk->ctx = ctx;
+            uint8_t mbr[512];
 
-                if (block_device_register(disk) == 0) {
-                    g_use_ata = 1;
-
-                    log_kernel("ATA: Registered %s\n", disk->name);
-                }
-
-                uint8_t mbr[512];
-
-                if (ata_read_device(&ctx->device, 0, 1, mbr) == 0 &&
-                    mbr_matches_boot_disk(mbr)) {
-                    log_kernel("ATA: Boot disk is %s\n", disk->name);
-                }
+            if (ata_read_device(&ctx->device, 0, 1, mbr) == 0 &&
+                mbr_matches_boot_disk(mbr)) {
+                boot_ata_device = ctx->device;
+                log_kernel("ATA: Boot disk is %s\n", disk->name);
             }
         }
     }

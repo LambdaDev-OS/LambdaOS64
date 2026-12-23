@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include <vfs.h>
@@ -40,6 +41,15 @@ typedef struct {
     uint16_t io_base;
     uint16_t control;
     uint16_t bus_master;
+    uint8_t irq;
+
+    volatile uint8_t irq_fired;
+    volatile uint8_t status;
+    volatile uint8_t bm_status;
+    volatile uint8_t busy;
+
+    uint64_t prdt_phys;
+    uint64_t dma_phys;
 } ata_channel_t;
 
 typedef struct {
@@ -69,14 +79,16 @@ typedef enum {
 } ata_device_type_t;
 
 extern ata_device_t boot_ata_device;
+extern size_t ata_channel_count;
 
-ata_channel_t *ata_get_channel(uint8_t index);
+ata_channel_t *ata_get_channel(size_t index);
 
 extern int port;
 extern int g_use_ahci;
 extern int g_use_ata;
 
 void ata_dma_init(void);
+void ata_probe_channels(void);
 
 int ata_dma_read(uint32_t lba, uint8_t *buffer, uint8_t count);
 int ata_dma_write(uint32_t lba, uint16_t count, const void* in);

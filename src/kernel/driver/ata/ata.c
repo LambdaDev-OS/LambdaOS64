@@ -9,110 +9,100 @@
 #include <colors.h>
 #include <tsc.h>
 #include <storage.h>
+#include <pci.h>
+#include <isr.h>
+#include <pmm.h>
+#include <hhdm.h>
+#include <heap.h>
 
 uint32_t g_part_lba_start = 0;
 
-static uint32_t bmide_base = 0;
-
-static PRDEntry prdt __attribute__((aligned(4)));
-static uint8_t dma_buf[128 * 512] __attribute__((aligned(4)));
-
-static ata_channel_t ata_channels[2] = {{.io_base = 0x1F0, .control = 0x3F6, .bus_master = 0}, {.io_base = 0x170, .control = 0x376, .bus_master = 0}};
-
-static ata_irq_state_t ata_irq_states[2];
+static ata_channel_t *ata_channels = NULL;
+size_t ata_channel_count = 0;
 
 ata_device_t boot_ata_device;
 
-ata_channel_t *ata_get_channel(uint8_t index) {
-    if (index >= 2) {
-        return NULL;
+ata_channel_t *ata_get_channel(size_t index) {
+    return index < ata_channel_count ? &ata_channels[index] : NULL;
+}
+
+static void ata_channel_irq(ata_channel_t *ch) {
+    if (ch->bus_master) {
+        uint8_t st = inb(ch->bus_master + 2);
+
+        if (!(st & 0x04)) {
+            return;
+        }
+
+        ch->bm_status = st;
+        outb(ch->bus_master + 2, st);
     }
 
-    return &ata_channels[index];
+    ch->status = inb(ch->io_base + 7);
+    ch->irq_fired = 1;
 }
 
-static void ata_init_channels(void) {
-    // Primary IDE
-    outb(0x3F6, 0x00);
-
-    // Secondary IDE
-    outb(0x376, 0x00);
+static void ata_irq(uint8_t irq, void *context) {
+    (void)irq;
+    ata_channel_irq(context);
 }
 
-static uint16_t pci_read16(uint8_t bus, uint8_t dev, uint8_t func, uint8_t offset) {
-    uint32_t addr = 0x80000000 | ((uint32_t)bus << 16) | ((uint32_t)dev << 11) | ((uint32_t)func << 8) | (offset & 0xFC);
-
-    outl(0xCF8, addr);
-    return inw(0xCFC + (offset & 2));
+static void pic_unmask(uint8_t irq) {
+    uint16_t pic = irq < 8 ? 0x21 : 0xA1;
+    outb(pic, inb(pic) & ~(1 << (irq & 7)));
 }
 
-static void pci_write16(uint8_t bus, uint8_t dev, uint8_t func, uint8_t offset, uint16_t value) {
-    uint32_t addr = 0x80000000 | ((uint32_t)bus << 16) | ((uint32_t)dev << 11) | ((uint32_t)func << 8) | (offset & 0xFC);
+void ata_probe_channels(void) {
+    ata_channel_count = 0;
 
-    outl(0xCF8, addr);
-    outw(0xCFC + (offset & 2), value);
-}
-
-static uint32_t pci_read32(uint8_t bus, uint8_t dev, uint8_t func, uint8_t offset) {
-    uint32_t addr = 0x80000000 | ((uint32_t)bus  << 16) | ((uint32_t)dev  << 11) | ((uint32_t)func << 8) | (offset & 0xFC);
-
-    outl(0xCF8, addr);
-    return inl(0xCFC);
-}
-
-void ata_dma_init(void) {
-    ata_init_channels();
-
-    uint32_t id = pci_read32(0, 1, 1, 0x00);
-
-    uint16_t vendor = id & 0xFFFF;
-    uint16_t device = id >> 16;
-
-    if (vendor != 0x8086 || device != 0x7010) {
+    if (pci_ide_controller_count == 0) {
         return;
     }
 
-    uint32_t bar4 = pci_read32(0, 1, 1, 0x20);
+    ata_channels = kcalloc(pci_ide_controller_count * 2, sizeof(*ata_channels));
 
-    if (!(bar4 & 1)) {
+    if (!ata_channels) {
         return;
     }
 
-    bmide_base = bar4 & 0xFFFC;
+    for (pci_ide_controller_t *c = pci_ide_controllers; c; c = c->next) {
+        uint16_t cmd = pci_read_word(c->bus, c->slot, c->func, 0x04);
+        pci_write_word(c->bus, c->slot, c->func, 0x04, cmd | 0x05);
 
-    if (bmide_base == 0) {
-        return;
-    }
+        uint32_t bar4 = pci_read_dword(c->bus, c->slot, c->func, 0x20);
+        uint16_t bm = (bar4 & 1) ? (bar4 & 0xFFFC) : 0;
 
-    uint16_t command = pci_read16(0, 1, 1, 0x04);
+        for (int i = 0; i < 2; i++) {
+            ata_channel_t *ch = &ata_channels[ata_channel_count];
 
-    pci_write16(0, 1, 1, 0x04, command | (1 << 2));
+            if (c->prog_if & (i ? 0x04 : 0x01)) {
+                ch->io_base = pci_read_dword(c->bus, c->slot, c->func, 0x10 + i * 8) & 0xFFFC;
+                ch->control = (pci_read_dword(c->bus, c->slot, c->func, 0x14 + i * 8) & 0xFFFC) + 2;
+                ch->irq = pci_read_byte(c->bus, c->slot, c->func, 0x3C);
+            } else {
+                ch->io_base = i ? 0x170 : 0x1F0;
+                ch->control = i ? 0x376 : 0x3F6;
+                ch->irq = i ? 15 : 14;
+            }
 
-    command = pci_read16(0, 1, 1, 0x04);
+            if (ch->irq >= 16) {
+                continue;
+            }
 
-    if (!(command & (1 << 2))) {
-        return;
-    }
-}
+            ch->bus_master = bm ? bm + i * 8 : 0;
+            ch->prdt_phys = pmm_alloc_page();
+            ch->dma_phys = pmm_alloc_page();
 
-static inline uint32_t virt_to_phys(void* v) {
-    return (uint64_t)v;
-}
+            if (!ch->prdt_phys || !ch->dma_phys ||
+                register_irq_shared_handler(ch->irq, ata_irq, ch) != 0) {
+                return;
+            }
 
-static inline void ata_wait_ready(void) {
-    while (inb(ATA_CMD) & 0x80) { }
-}
-
-static inline int ata_wait_ready_timeout(uint16_t status_port, uint32_t timeout_ms) {
-    uint64_t start = rdtsc();
-
-    while (inb(status_port) & 0x80) {
-        if (tsc_timeout(timeout_ms, start)) {
-            return -1;
+            ata_channel_count++;
+            pic_unmask(ch->irq);
+            outb(ch->control, 0x00);
         }
     }
-
-    return 0;
 }
 
 static inline int ata_wait_drq_timeout(uint16_t status_port, uint32_t timeout_ms) {
@@ -200,89 +190,15 @@ static int ata_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t *
 }
 
 int ata_dma_read(uint32_t lba, uint8_t *buffer, uint8_t count) {
-    if (ata_wait_ready_timeout(0x1F7, 10000) < 0) {
-        log_error("ATA BSY timeout before read!\n");
-        return -1;
-    }
-
-    outb(ATA_SECCOUNT, count);
-    outb(ATA_LBA_LOW,  (uint8_t)(lba));
-    outb(ATA_LBA_MID,  (uint8_t)(lba >> 8));
-    outb(ATA_LBA_HIGH, (uint8_t)(lba >> 16));
-    outb(ATA_DRIVE,    0xE0 | ((lba >> 24) & 0x0F));
-    outb(ATA_CMD, ATA_CMD_READ);
-
-    for (uint8_t s = 0; s < count; s++) {
-        if (ata_wait_ready_timeout(0x1F7, 150000)< 0) {
-            log_error("ATA BSY timeout during read!\n");
-            return -1;
-        }
-
-        if (ata_wait_drq_timeout(0x1F7, 15000) < 0) {
-            log_error("ATA DRQ timeout during read!\n");
-            return -1;
-        }
-
-        for (int i = 0; i < 256; i++) {
-            uint16_t data = inw(ATA_DATA);
-
-            buffer[s * 512 + i * 2] = data & 0xFF;
-            buffer[s * 512 + i * 2 + 1] = data >> 8;
-        }
-    }
-
-    return 0;
+    return ata_read_device(&boot_ata_device, lba, count, buffer);
 }
 
 int ata_dma_write(uint32_t lba, uint16_t count, const void* in) {
-    if (count == 0 || count > 128 || bmide_base == 0) {
+    if (count == 0 || count > 128) {
         return -1;
     }
 
-    memcpy(dma_buf, in, count * 512);
-
-    prdt.base  = virt_to_phys(dma_buf);
-    prdt.count = (count * 512) - 1;
-    prdt.flags = 0x8000;
-
-    outl(BM_PRDT, virt_to_phys(&prdt));
-
-    uint8_t st = inb(BM_STATUS);
-    outb(BM_STATUS, st | 0x06);
-
-    ata_wait_ready();
-
-    outb(ATA_SECCOUNT, (uint8_t)count);
-    outb(ATA_LBA_LOW,  (uint8_t)(lba));
-    outb(ATA_LBA_MID,  (uint8_t)(lba >> 8));
-    outb(ATA_LBA_HIGH, (uint8_t)(lba >> 16));
-    outb(ATA_DRIVE,    0xE0 | ((lba >> 24) & 0x0F));
-
-    outb(BM_CMD, 0x00);
-    outb(BM_CMD, 0x01);
-
-    outb(ATA_CMD, ATA_CMD_WRITE_DMA);
-
-    uint32_t timeout = 0;
-    while (1) {
-        st = inb(BM_STATUS);
-        if (st & 0x04) {
-            break;
-        }
-        if (++timeout > 20000000) {
-            log_error("DMA timeout!\n");
-            outb(BM_CMD, 0x00);
-            return -1;
-        }
-    }
-
-    outb(BM_CMD, 0x00);
-
-    if (st & 0x02) {
-        return -1;
-    }
-
-    return 0;
+    return ata_write_device(&boot_ata_device, lba, count, in);
 }
 
 size_t devhda_read(vfs_node_t *node, void *buf, size_t len) {
@@ -485,9 +401,100 @@ int ata_get_device_info_for(ata_device_t *device, ata_device_info_t *info) {
     return 0;
 }
 
+static int ata_wait_irq(ata_channel_t *ch) {
+    uint64_t flags;
+    asm volatile("pushfq; popq %0" : "=r"(flags));
+    bool irqs_on = flags & (1ULL << 9);
+    uint64_t start = rdtsc();
+
+    for (;;) {
+        asm volatile("cli");
+
+        if (!irqs_on) {
+            ata_channel_irq(ch);
+        }
+
+        if (ch->irq_fired || tsc_timeout(10000, start)) {
+            break;
+        }
+
+        if (irqs_on) {
+            asm volatile("sti; hlt");
+        } else {
+            asm volatile("pause");
+        }
+    }
+
+    if (irqs_on) {
+        asm volatile("sti");
+    }
+
+    if (!ch->irq_fired || (ch->status & 0x21) || (ch->bm_status & 0x02)) {
+        return -1;
+    }
+
+    return 0;
+}
+
+static inline int ata_wait_ready_timeout(uint16_t status_port, uint32_t timeout_ms) {
+    uint64_t start = rdtsc();
+
+    while (inb(status_port) & 0x80) {
+        if (tsc_timeout(timeout_ms, start)) {
+            return -1;
+        }
+    }
+
+    return 0;
+}
+
+static int ata_dma_command(ata_device_t *device, uint64_t lba, uint8_t count, bool write) {
+    ata_channel_t *ch = device->channel;
+    uint16_t io = ch->io_base, bm = ch->bus_master;
+    bool ext = device->lba48_supported;
+    uint8_t dir = write ? 0x00 : 0x08;
+
+    PRDEntry *prd = (PRDEntry *)(HHDM_BASE + ch->prdt_phys);
+    prd->base = (uint32_t)ch->dma_phys;
+    prd->count = count * 512;
+    prd->flags = 0x8000;
+
+    outb(bm, 0);
+    outl(bm + 4, (uint32_t)ch->prdt_phys);
+    outb(bm + 2, inb(bm + 2) | 0x06);
+    outb(bm, dir);
+
+    outb(io + 6, ext ? (0x40 | (device->drive << 4)) : (0xE0 | (device->drive << 4) | ((lba >> 24) & 0x0F)));
+
+    if (ata_wait_ready_timeout(io + 7, 10000) != 0) {
+        return -5;
+    }
+
+    ch->irq_fired = 0;
+    ch->bm_status = 0;
+
+    if (ext) {
+        outb(io + 2, 0);
+        outb(io + 3, (uint8_t)(lba >> 24));
+        outb(io + 4, (uint8_t)(lba >> 32));
+        outb(io + 5, (uint8_t)(lba >> 40));
+    }
+
+    outb(io + 2, count);
+    outb(io + 3, (uint8_t)lba);
+    outb(io + 4, (uint8_t)(lba >> 8));
+    outb(io + 5, (uint8_t)(lba >> 16));
+    outb(io + 7, write ? (ext ? 0x35 : 0xCA) : (ext ? 0x25 : 0xC8));
+    outb(bm, dir | 0x01);
+
+    int result = ata_wait_irq(ch);
+    outb(bm, 0);
+
+    return result ? -6 : 0;
+}
 
 static int ata_transfer_device(ata_device_t *device, uint64_t lba, uint8_t count, uint8_t *buffer, bool write) {
-    if (!device || !device->channel || !buffer || count == 0) {
+    if (!device || !device->channel || !device->channel->bus_master || !buffer || count == 0) {
         return -1;
     }
 
@@ -499,76 +506,46 @@ static int ata_transfer_device(ata_device_t *device, uint64_t lba, uint8_t count
         return -3;
     }
 
-    uint16_t io = device->channel->io_base;
-    bool ext = device->lba48_supported;
-
-    if (!ext && (lba > 0x0FFFFFFF || (uint64_t)count > 0x10000000ULL - lba))
+    if (!device->lba48_supported && lba + count > 0x10000000ULL) {
         return -4;
-
-    if (ext && lba > 0x0000FFFFFFFFFFFFULL)
-        return -4;
-
-    if (ata_wait_ready_timeout(io + 7, 10000) != 0)
-        return -5;
-
-    if (ext) {
-        outb(io + 2, 0);
-        outb(io + 3, (uint8_t)(lba >> 24));
-        outb(io + 4, (uint8_t)(lba >> 32));
-        outb(io + 5, (uint8_t)(lba >> 40));
-
-        outb(io + 2, count);
-        outb(io + 3, (uint8_t)lba);
-        outb(io + 4, (uint8_t)(lba >> 8));
-        outb(io + 5, (uint8_t)(lba >> 16));
-
-        outb(io + 6, 0x40 | (device->drive << 4));
-        outb(io + 7, write ? 0x34 : 0x24);
-    } else {
-        outb(io + 6, 0xE0 | (device->drive << 4) | ((lba >> 24) & 0x0F));
-        outb(io + 2, count);
-        outb(io + 3, (uint8_t)lba);
-        outb(io + 4, (uint8_t)(lba >> 8));
-        outb(io + 5, (uint8_t)(lba >> 16));
-        outb(io + 7, write ? 0x30 : 0x20);
     }
 
-    for (uint32_t s = 0; s < count; s++) {
-        if (ata_wait_ready_timeout(io + 7, 150000) != 0) {
-            return -6;
-        }
+    ata_channel_t *ch = device->channel;
+    uint8_t *dma = (uint8_t *)(HHDM_BASE + ch->dma_phys);
+    int result = 0;
 
-        if (ata_wait_drq_timeout(io + 7, 15000) != 0) {
-            return -7;
-        }
-
-        uint8_t *sector = buffer + (size_t)s * 512;
-
-        for (int i = 0; i < 256; i++) {
-            if (write) {
-                uint16_t value = (uint16_t)sector[i * 2] | ((uint16_t)sector[i * 2 + 1] << 8);
-
-                outw(io, value);
-            } else {
-                uint16_t value = inw(io);
-                sector[i * 2] = (uint8_t)value;
-                sector[i * 2 + 1] = (uint8_t)(value >> 8);
-            }
-        }
+    while (__atomic_test_and_set(&ch->busy, __ATOMIC_ACQUIRE)) {
+        asm volatile("pause");
     }
 
-    if (ata_wait_ready_timeout(io + 7, 150000) != 0) {
-        return -8;
-    }
+    while (count > 0 && result == 0) {
+        uint8_t n = count > 8 ? 8 : count;
 
-    if (write) {
-        outb(io + 7, ext ? 0xEA : 0xE7);
-        if (ata_wait_ready_timeout(io + 7, 150000) != 0) {
-            return -9;
+        if (write) {
+            memcpy(dma, buffer, n * 512);
         }
+
+        result = ata_dma_command(device, lba, n, write);
+
+        if (result == 0 && !write) {
+            memcpy(buffer, dma, n * 512);
+        }
+
+        lba += n;
+        buffer += n * 512;
+        count -= n;
     }
 
-    return 0;
+    if (result == 0 && write) {
+        ch->irq_fired = 0;
+        ch->bm_status = 0;
+        outb(ch->io_base + 7, device->lba48_supported ? 0xEA : 0xE7);
+        result = ata_wait_irq(ch) ? -9 : 0;
+    }
+
+    __atomic_clear(&ch->busy, __ATOMIC_RELEASE);
+
+    return result;
 }
 
 int ata_read_device(ata_device_t *device, uint64_t lba, uint8_t count, uint8_t *buffer) {
@@ -587,7 +564,7 @@ int ata_find_boot_disk(ata_device_t *device) {
     uint16_t identify[256] __attribute__((aligned(16)));
     uint8_t mbr[512];
 
-    for (int channel = 0; channel < 2; channel++) {
+    for (size_t channel = 0; channel < ata_channel_count; channel++) {
         for (int drive = 0; drive < 2; drive++) {
 
             if (ata_identify_device(&ata_channels[channel], drive, identify) != 0) {

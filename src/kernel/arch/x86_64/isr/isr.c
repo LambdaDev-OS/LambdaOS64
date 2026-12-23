@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdbool.h>
 #include <ports.h>
 #include <idt.h>
 #include <vga.h>
@@ -12,20 +13,6 @@
 
 static isr_handler_t interrupt_handlers[256] = {0};
 static irq_shared_entry_t *irq_shared_handlers[16] = {0};
-
-static void ata_primary_shared_irq(uint8_t irq, void *context) {
-    (void)irq;
-    (void)context;
-
-    ata_primary_irq_handler();
-}
-
-static void ata_secondary_shared_irq(uint8_t irq, void *context) {
-    (void)irq;
-    (void)context;
-
-    ata_secondary_irq_handler();
-}
 
 int register_irq_shared_handler(uint8_t irq, irq_shared_handler_t handler, void *context) {
     if (irq >= 16 || !handler) {
@@ -46,7 +33,6 @@ int register_irq_shared_handler(uint8_t irq, irq_shared_handler_t handler, void 
     asm volatile("pushfq; popq %0; cli" : "=r"(flags) :: "memory");
 
     entry->next = irq_shared_handlers[irq];
-
     irq_shared_handlers[irq] = entry;
 
     if (flags & (1ULL << 9)) {
@@ -62,21 +48,15 @@ void register_interrupt_handler(uint8_t n, isr_handler_t handler) {
 
 void isr_install(void) {
     uint8_t master = inb(0x21);
-    uint8_t slave  = inb(0xA1);
 
     master &= ~(1 << 0);
     master &= ~(1 << 1);
     master &= ~(1 << 2);
-    slave  &= ~(1 << 6);
-    slave  &= ~(1 << 7);
 
     outb(0x21, master);
-    outb(0xA1, slave);
 
     register_interrupt_handler(33, irq1_handler);
     register_interrupt_handler(32, irq0_handler);
-    register_interrupt_handler(46, ata_primary_irq_handler);
-    register_interrupt_handler(47, ata_secondary_irq_handler);
 }
 
 void isr_common_handler(uint64_t vector, uint64_t error_code, void* frame_ptr_raw) {
@@ -126,21 +106,13 @@ void isr_common_handler(uint64_t vector, uint64_t error_code, void* frame_ptr_ra
         panic_ex("DOUBLE FAULT", vector, error_code, &f);
     }
 
-    /*
     if (vector >= 0x20 && vector <= 0x2F) {
         uint8_t irq = (uint8_t)(vector - 0x20);
+        bool handled = false;
 
-        irq_shared_entry_t *entry = irq_shared_handlers[irq];
-
-        while (entry) {
-            entry->handler(irq, entry->context);
-            entry = entry->next;
-        }
-
-        if (interrupt_handlers[vector]) {
-            interrupt_handlers[vector]();
-        } else if (!irq_shared_handlers[irq]) {
-            panic_ex("UNHANDLED INTERRUPT", vector, error_code, &f);
+        for (irq_shared_entry_t *e = irq_shared_handlers[irq]; e; e = e->next) {
+            e->handler(irq, e->context);
+            handled = true;
         }
 
         if (vector >= 0x28) {
@@ -148,23 +120,16 @@ void isr_common_handler(uint64_t vector, uint64_t error_code, void* frame_ptr_ra
         }
 
         outb(0x20, 0x20);
-        
-        return;
-    } */
 
-    if (vector >= 0x20 && vector <= 0x2F) {
-        if (vector >= 0x28) {
-            outb(0xA0, 0x20);
+        if (handled && !interrupt_handlers[vector]) {
+            return;
         }
-
-        outb(0x20, 0x20);
     }
 
     if (interrupt_handlers[vector]) {
         interrupt_handlers[vector]();
     } else {
         panic_ex("UNHANDLED INTERRUPT", vector, error_code, &f);
-        return;
     }
 }
 
