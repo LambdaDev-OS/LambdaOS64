@@ -20,6 +20,9 @@ int ahci_init(void) {
         return 1;
     }
 
+    uint8_t irq_line = pci_read_byte(pci_ahci_bus, pci_ahci_slot, pci_ahci_func, 0x3C);
+    uint8_t irq_pin = pci_read_byte(pci_ahci_bus, pci_ahci_slot, pci_ahci_func, 0x3D);
+
     abar = pci_get_bar5(pci_ahci_bus, pci_ahci_slot, pci_ahci_func);
     abar &= ~0xFULL;
 
