@@ -261,9 +261,7 @@ static int ahci_port_setup(ahci_port_context_t *p) {
 }
 
 static int ahci_wait(ahci_port_context_t *p) {
-    if (!p || !p->controller ||
-        p->controller->irq_line < 3 ||
-        p->controller->irq_line > 15) {
+    if (!p || !p->controller || p->controller->irq_line < 3 || p->controller->irq_line > 15) {
         return -1;
     }
 
@@ -271,6 +269,11 @@ static int ahci_wait(ahci_port_context_t *p) {
     asm volatile("pushfq; popq %0" : "=r"(flags));
 
     bool irqs_on = (flags & (1ULL << 9)) != 0;
+
+    if (!irqs_on) {
+        log_error("AHCI: Command started with CPU interrupts disabled!\n");
+    }
+
     uint64_t start = rdtsc();
 
     for (;;) {
@@ -280,9 +283,7 @@ static int ahci_wait(ahci_port_context_t *p) {
             ahci_irq_handler(p->controller->irq_line, p->controller);
         }
 
-        if (p->command_error ||
-            p->command_completed ||
-            tsc_timeout(10000, start)) {
+        if (p->command_error || p->command_completed || tsc_timeout(10000, start)) {
             break;
         }
 
@@ -301,6 +302,13 @@ static int ahci_wait(ahci_port_context_t *p) {
 }
 
 static int ahci_command(ahci_port_context_t *p, uint8_t command, uint64_t lba, uint32_t count, uint32_t bytes, int write) {
+    uint64_t flags;
+    asm volatile("pushfq; popq %0" : "=r"(flags));
+
+    if (!(flags & (1ULL << 9))) {
+        log_error("AHCI: AHCI Command entered with IF=0!\n");
+    }
+
     volatile HBA_PORT *port = p->regs;
     uint8_t *table = (uint8_t *)p->cmd_tables[0];
     uint64_t start = rdtsc();
