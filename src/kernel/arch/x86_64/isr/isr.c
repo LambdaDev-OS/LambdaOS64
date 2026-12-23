@@ -89,6 +89,17 @@ void isr_install(void) {
     register_interrupt_handler(32, irq0_handler);
 }
 
+static bool pic_is_spurious(uint8_t irq) {
+    if (irq != 7 && irq != 15) {
+        return false;
+    }
+
+    uint16_t port = (irq == 7) ? 0x20 : 0xA0;
+    outb(port, 0x0B);
+
+    return !(inb(port) & 0x80);
+}
+
 void isr_common_handler(uint64_t vector, uint64_t error_code, void* frame_ptr_raw) {
     struct raw_isr_frame* r = (struct raw_isr_frame*)frame_ptr_raw;
 
@@ -138,6 +149,15 @@ void isr_common_handler(uint64_t vector, uint64_t error_code, void* frame_ptr_ra
 
     if (vector >= 0x20 && vector <= 0x2F) {
         uint8_t irq = (uint8_t)(vector - 0x20);
+
+        if (pic_is_spurious(irq)) {
+            if (irq == 15) {
+                outb(0x20, 0x20);
+            }
+
+            return;
+        }
+
         bool handled = false;
 
         for (irq_shared_entry_t *e = irq_shared_handlers[irq]; e; e = e->next) {
@@ -151,7 +171,12 @@ void isr_common_handler(uint64_t vector, uint64_t error_code, void* frame_ptr_ra
 
         outb(0x20, 0x20);
 
-        if (handled && !interrupt_handlers[vector]) {
+        if (!interrupt_handlers[vector]) {
+            if (!handled) {
+                log_kernel("Unhandled IRQ %d\n", irq);
+                uint16_t pic = irq < 8 ? 0x21 : 0xA1;
+                outb(pic, inb(pic) | (1 << (irq & 7)));
+            }
             return;
         }
     }

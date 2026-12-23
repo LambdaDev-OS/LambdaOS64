@@ -165,6 +165,10 @@ struct pci_ahci_controller;
 
 typedef struct ahci_port_context {
     uint8_t port_num;
+    uint32_t index;
+    struct ahci_controller *controller;
+    uint64_t data_phys;
+    volatile uint8_t busy;
 
     volatile HBA_PORT *regs;
 
@@ -185,7 +189,6 @@ typedef struct ahci_port_context {
 
     struct ahci_port_context *next;
 } ahci_port_context_t;
-
 
 typedef struct ahci_controller {
     struct pci_ahci_controller *pci_device;
@@ -220,14 +223,16 @@ _Static_assert(offsetof(HBA_MEM, ports) == 0x100, "HBA Ports offset wrong!\n");
 
 extern ahci_controller_t *ahci_controllers;
 extern uint32_t ahci_controller_count;
+extern uint32_t ahci_port_count;
 
 extern int ahci_disk_port;
+extern uint32_t ahci_port_count;
 
 int ahci_init(void);
-int ahci_read(uint8_t port_num, uint64_t lba, uint16_t count, void *buffer);
+int ahci_read(uint32_t index, uint64_t lba, uint32_t count, void *buffer);
 int fat32_check_partition(uint8_t port);
 int ahci_find_port(void);
-int ahci_write(uint8_t port_num, uint64_t lba, uint16_t count, const void *buffer);
+int ahci_write(uint32_t index, uint64_t lba, uint32_t count, const void *buffer);
 int ahci_get_device_info(int port, ahci_device_info_t *info);
 int ahci_port_is_sata(int port_num);
 

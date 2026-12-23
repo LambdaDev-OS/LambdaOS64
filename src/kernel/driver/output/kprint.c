@@ -163,7 +163,7 @@ void kprint(const char *s) {
 }
 
 void check_video_mode(void) {
-    // serial_init(); // Optional 
+    serial_init(); // Optional 
 
     if (boot_info->video_mode == VIDEO_MODE_FB) {
         fb_init();

@@ -25,20 +25,15 @@ int g_use_ahci = 0;
 int g_use_ata = 0;
 int port;
 
-static ahci_disk_context_t ahci_contexts[32];
 
-static block_device_t extra_ahci_disks[31];
 
-static char ahci_disk_names[32][4];
 
-static ahci_port_context_t *ahci_get_port_context(ahci_controller_t *controller, uint8_t port_num) {
-    if (!controller) {
-        return NULL;
-    }
-
-    for (ahci_port_context_t *p = controller->ports; p; p = p->next) {
-        if (p->port_num == port_num) {
-            return p;
+static ahci_port_context_t *ahci_get_port_context(uint32_t index) {
+    for (ahci_controller_t *c = ahci_controllers; c; c = c->next) {
+        for (ahci_port_context_t *p = c->ports; p; p = p->next) {
+            if (p->index == index) {
+                return p;
+            }
         }
     }
 
@@ -60,7 +55,7 @@ static int ahci_block_read(void *ctx, uint64_t lba, uint32_t count, void *buffer
     while (count > 0) {
         uint16_t n = count > 16 ? 16 : (uint16_t)count;
 
-        if (ahci_read(disk->port_ctx->port_num, lba, n, buffer) != 0) {
+        if (ahci_read(disk->port_ctx->index, lba, n, buffer) != 0) {
             return -1;
         }
 
@@ -87,7 +82,7 @@ static int ahci_block_write(void *ctx, uint64_t lba, uint32_t count, const void 
     while (count > 0) {
         uint16_t n = count > 16 ? 16 : (uint16_t)count;
 
-        if (ahci_write(disk->port_ctx->port_num, lba, n, buffer) != 0) {
+        if (ahci_write(disk->port_ctx->index, lba, n, buffer) != 0) {
             return -1;
         }
 
@@ -166,92 +161,65 @@ void storage_init(void) {
         }
     }
 
-    if (pci_ahci_controllers != NULL && ahci_init() == 0) {
+    if (pci_ahci_controllers != NULL && ahci_init() == 0 && ahci_port_count > 0) {
         int boot_port = ahci_find_port();
-        int disk_index = 0;
+        int disk_index = (boot_port >= 0) ? 1 : 0;      // sda = Boot-Platte
 
-        ahci_device_info_t info;
+        ahci_disk_context_t *contexts = kcalloc(ahci_port_count, sizeof(*contexts));
+        block_device_t *disks = kcalloc(ahci_port_count, sizeof(*disks));
+        char (*names)[5] = kcalloc(ahci_port_count, sizeof(*names));
 
-        if (boot_port >= 0 &&
-            ahci_get_device_info(boot_port, &info) == 0 &&
-            info.sector_size == 512) {
-
-            ahci_contexts[boot_port].controller = ahci_controllers;
-            ahci_contexts[boot_port].port_ctx = ahci_get_port_context(ahci_controllers, (uint8_t)boot_port);
-            ahci_contexts[boot_port].sector_count = info.sector_count;
-
-            if (!ahci_contexts[boot_port].port_ctx) {
-                log_error("AHCI: Boot port context not found!\n");
-                return;
-            }
-            
-            memset(&boot_disk, 0, sizeof(boot_disk));
-
-            boot_disk.name = "sda";
-            boot_disk.sector_size = info.sector_size;
-            boot_disk.sector_count = info.sector_count;
-            boot_disk.type = BLOCK_DEVICE_AHCI;
-            boot_disk.read = ahci_block_read;
-            boot_disk.write = ahci_block_write;
-            boot_disk.ctx = &ahci_contexts[boot_port];
-
-            if (block_device_register(&boot_disk) == 0) {
-                g_use_ahci = 1;
-                port = boot_port;
-                ahci_disk_port = boot_port;
-                disk_index = 1;
-            }
+        if (!contexts || !disks || !names) {
+            return;
         }
 
-        for (int p = 0; p < 32 && disk_index < 31; p++) {
-            if (p == boot_port || !ahci_port_is_sata(p)) {
+        for (uint32_t p = 0; p < ahci_port_count; p++) {
+            ahci_device_info_t info;
+
+            if (ahci_get_device_info(p, &info) != 0 || info.sector_size != 512) {
                 continue;
             }
 
-            if (ahci_get_device_info(p, &info) != 0 ||
-                info.sector_size != 512) {
-                continue;
+            int index = ((int)p == boot_port) ? 0 : disk_index++;
+            char *name = names[p];
+
+            name[0] = 's';
+            name[1] = 'd';
+
+            if (index < 26) {
+                name[2] = 'a' + index;
+            } else {
+                name[2] = 'a' + index / 26 - 1;
+                name[3] = 'a' + index % 26;
             }
 
-            ahci_disk_context_t *ctx = &ahci_contexts[p];
+            contexts[p].port_ctx = ahci_get_port_context(p);
+            contexts[p].controller = contexts[p].port_ctx->controller;
+            contexts[p].sector_count = info.sector_count;
 
-            ctx->controller = ahci_controllers;
-            ctx->port_ctx = ahci_get_port_context(ahci_controllers, (uint8_t)p);
-            ctx->sector_count = info.sector_count;
+            block_device_t *disk = &disks[p];
 
-            if (!ctx->port_ctx) {
-                continue;
-            }
-
-            int name_index = disk_index;
-
-            ahci_disk_names[name_index][0] = 's';
-            ahci_disk_names[name_index][1] = 'd';
-            ahci_disk_names[name_index][2] = 'a' + name_index;
-            ahci_disk_names[name_index][3] = '\0';
-
-            block_device_t *disk = &extra_ahci_disks[disk_index];
-
-            memset(disk, 0, sizeof(*disk));
-
-            disk->name = ahci_disk_names[name_index];
+            disk->name = name;
             disk->sector_size = info.sector_size;
             disk->sector_count = info.sector_count;
             disk->type = BLOCK_DEVICE_AHCI;
             disk->read = ahci_block_read;
             disk->write = ahci_block_write;
-            disk->ctx = ctx;
+            disk->ctx = &contexts[p];
 
             if (block_device_register(disk) == 0) {
                 g_use_ahci = 1;
 
-                log_kernel("AHCI: Registered %s on port %d\n", disk->name, p);
+                if ((int)p == boot_port || ahci_disk_port < 0) {
+                    port = p;
+                    ahci_disk_port = p;
+                }
 
-                disk_index++;
+                log_kernel("AHCI: Registered %s\n", disk->name);
             }
         }
     }
-    
+
     if (pci_ide_found == 1) {
         ata_probe_channels();
         atapi_init();
