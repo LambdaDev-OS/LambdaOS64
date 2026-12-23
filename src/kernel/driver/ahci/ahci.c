@@ -107,6 +107,18 @@ int ahci_init(void) {
         tail = controller;
         ahci_controller_count++;
 
+        if (controller->irq_pin != 0 && controller->irq_line >= 3 && controller->irq_line <= 15) {
+            if (register_irq_shared_handler(controller->irq_line, ahci_irq_handler, controller) == 0) {
+                pic_unmask_irq(controller->irq_line);
+
+                log_kernel("AHCI: Shared IRQ handler registered!\n");
+            } else {
+                log_error("AHCI: IRQ handler registration failed!\n");
+            }
+        } else {
+            log_error("AHCI: No usable PCI INTx IRQ!\n");
+        }
+
         if (ahci_controller_count == 1) {
             abar = controller->abar;
             hba = controller->regs;
