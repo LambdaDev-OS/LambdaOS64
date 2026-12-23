@@ -10,6 +10,7 @@
 #include <paging.h>
 #include <storage.h>
 #include <hhdm.h>
+#include <heap.h>
 #include <isr.h>
 
 uint64_t abar = 0;
@@ -23,24 +24,101 @@ static volatile HBA_MEM *hba = 0;
 int ahci_disk_port = -1;
 
 int ahci_init(void) {
-    if (!pci_ahci_found) {
+    ahci_controllers = NULL;
+    ahci_controller_count = 0;
+
+    if (!pci_ahci_controllers) {
+        log_error("AHCI: No AHCI controllers found!\n");
         return 1;
     }
 
-    uint8_t irq_line = pci_read_byte(pci_ahci_bus, pci_ahci_slot, pci_ahci_func, 0x3C);
-    uint8_t irq_pin = pci_read_byte(pci_ahci_bus, pci_ahci_slot, pci_ahci_func, 0x3D);
+    ahci_controller_t *tail = NULL;
 
-    abar = pci_get_bar5(pci_ahci_bus, pci_ahci_slot, pci_ahci_func);
-    abar &= ~0xFULL;
+    for (pci_ahci_controller_t *pci = pci_ahci_controllers; pci; pci = pci->next) {
 
-    for (uint64_t off = 0; off < 0x2000; off += 0x1000) {
-        map_page(HHDM_BASE + abar + off, abar + off, PAGE_RW | PAGE_PCD | PAGE_PWT);
+        ahci_controller_t *controller = kmalloc(sizeof(ahci_controller_t));
+
+        if (!controller) {
+            log_error("AHCI: Controller allocation failed!\n");
+            continue;
+        }
+
+        memset(controller, 0, sizeof(*controller));
+
+        controller->pci_device = pci;
+
+        controller->irq_line = pci_read_byte(pci->bus, pci->slot, pci->func, 0x3C);
+        controller->irq_pin = pci_read_byte(pci->bus, pci->slot, pci->func, 0x3D);
+        controller->abar = pci_get_bar5(pci->bus, pci->slot, pci->func);
+
+        if (!controller->abar) {
+            log_error("AHCI: Invalid ABAR!\n");
+            kfree(controller);
+            continue;
+        }
+
+        pci_enable_mmio_busmaster(pci->bus, pci->slot, pci->func);
+
+        bool mapping_ok = true;
+
+        for (uint64_t off = 0; off < 0x2000; off += 0x1000) {
+            uint64_t virt = HHDM_BASE + controller->abar + off;
+            uint64_t phys = controller->abar + off;
+
+            uint64_t existing = virt_to_phys(virt);
+
+            if (existing == phys) {
+                continue;
+            }
+
+            if (!map_page(virt, phys, PAGE_RW | PAGE_PCD | PAGE_PWT)) {
+                log_error("AHCI: ABAR mapping failed!\n");
+                kfree(controller);
+                controller = NULL;
+                break;
+            }
+        }
+
+        if (!controller) {
+            continue;
+        }
+
+        if (!mapping_ok) {
+            log_error("AHCI: ABAR mapping failed!\n");
+            kfree(controller);
+            continue;
+        }
+
+        controller->regs = (volatile HBA_MEM*)(HHDM_BASE + controller->abar);
+
+        controller->implemented_ports = controller->regs->head.pi;
+
+        controller->regs->head.ghc |= HBA_GHC_AE;
+        controller->regs->head.ghc &= ~HBA_GHC_IE;
+
+        controller->regs->head.is = 0xFFFFFFFF;
+
+        if (!ahci_controllers) {
+            ahci_controllers = controller;
+        } else {
+            tail->next = controller;
+        }
+
+        tail = controller;
+        ahci_controller_count++;
+
+        if (ahci_controller_count == 1) {
+            abar = controller->abar;
+            hba = controller->regs;
+        }
+
+        log_kernel("AHCI: Controller initialized!\n");
     }
 
-    hba = (volatile HBA_MEM *)(HHDM_BASE + abar);
-
-    hba->head.ghc |= (1U << 31);
-    hba->head.ghc &= ~(1U << 1);
+    if (!ahci_controller_count) {
+        log_error("AHCI: No controller could be initialized!\n");
+        return 1;
+    }
 
     return 0;
 }

@@ -3,7 +3,8 @@ build/kernel/object/driver/ahci/ahci.o: src/kernel/driver/ahci/ahci.c \
  src/include/string.h src/include/ahci.h src/include/kprint.h \
  src/include/kcolors.h src/include/tty.h src/include/colors.h \
  src/include/paging.h src/include/storage.h src/include/block.h \
- src/include/ata.h src/include/hhdm.h src/include/isr.h
+ src/include/ata.h src/include/hhdm.h src/include/heap.h \
+ src/include/isr.h
 src/include/vfs.h:
 src/include/dma.h:
 src/include/pci.h:
@@ -18,4 +19,5 @@ src/include/storage.h:
 src/include/block.h:
 src/include/ata.h:
 src/include/hhdm.h:
+src/include/heap.h:
 src/include/isr.h:
