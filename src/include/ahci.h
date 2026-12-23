@@ -20,6 +20,24 @@
 #define AHCI_CT_PHYS  0x00802000ULL
 #define ATA_CMD_IDENTIFY 0xEC
 
+#define HBA_GHC_AE       (1U << 31)
+#define HBA_GHC_IE       (1U << 1)
+
+#define HBA_PxIS_DHRS    (1U << 0)
+#define HBA_PxIS_PSS     (1U << 1)
+#define HBA_PxIS_SSS     (1U << 2)
+#define HBA_PxIS_DSS     (1U << 3)
+#define HBA_PxIS_UFS     (1U << 4)
+#define HBA_PxIS_DPS     (1U << 5)
+#define HBA_PxIS_PCS     (1U << 6)
+#define HBA_PxIS_DMPS    (1U << 7)
+#define HBA_PxIS_TFES    (1U << 30)
+
+#define HBA_PxIE_DEFAULT (HBA_PxIS_DHRS | HBA_PxIS_TFES)
+
+#define AHCI_FIS_TYPE_REG_H2D 0x27
+#define AHCI_FIS_TYPE_REG_D2H 0x34
+
 #define PHYS_PTR(p) ((void *)(HHDM_BASE + (uint64_t)(p)))
 
 typedef struct {
@@ -102,10 +120,10 @@ typedef struct {
 
 // Command Table
 typedef struct {
-    uint8_t  cfis[64];
-    uint8_t  acmd[16];
-    uint8_t  rsv[48];
-    HBA_PRDT_ENTRY prdt[1];
+    uint8_t cfis[64];
+    uint8_t acmd[16];
+    uint8_t rsv[48];
+    HBA_PRDT_ENTRY prdt[];
 } __attribute__((packed)) HBA_CMD_TBL;
 
 typedef struct {
@@ -132,6 +150,52 @@ typedef struct {
 
     uint8_t rsv[4];
 } __attribute__((packed)) FIS_REG_H2D;
+
+struct pci_ahci_controller;
+
+typedef struct ahci_port_context {
+    uint8_t port_num;
+
+    volatile HBA_PORT *regs;
+
+    HBA_CMD_HEADER *cmd_list;
+    uint64_t cmd_list_phys;
+
+    void *fis_area;
+    uint64_t fis_area_phys;
+
+    HBA_CMD_TBL **cmd_tables;
+    uint64_t *cmd_tables_phys;
+    uint32_t command_slots;
+
+    volatile uint32_t irq_status;
+    volatile uint32_t active_slot;
+    volatile int command_completed;
+    volatile int command_error;
+
+    struct ahci_port_context *next;
+} ahci_port_context_t;
+
+
+typedef struct ahci_controller {
+    struct pci_ahci_controller *pci_device;
+
+    uint64_t abar;
+    volatile HBA_MEM *regs;
+
+    uint32_t implemented_ports;
+    uint32_t port_count;
+
+    ahci_port_context_t *ports;
+    ahci_port_context_t *ports_tail;
+
+    uint8_t irq_line;
+    uint8_t irq_pin;
+
+    volatile uint32_t irq_status;
+
+    struct ahci_controller *next;
+} ahci_controller_t;
 
 typedef struct {
     uint32_t sector_size;

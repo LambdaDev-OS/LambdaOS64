@@ -28,6 +28,20 @@ typedef struct pci_ide_controller {
     struct pci_ide_controller *next;
 } pci_ide_controller_t;
 
+typedef struct pci_ahci_controller {
+    uint8_t bus;
+    uint8_t slot;
+    uint8_t func;
+
+    uint16_t vendor_id;
+    uint16_t device_id;
+    
+    uint8_t prog_if;
+    uint8_t subclass;
+
+    struct pci_ahci_controller *next;
+} pci_ahci_controller_t;
+
 extern pci_ide_controller_t *pci_ide_controllers;
 extern uint32_t pci_ide_controller_count;
 
@@ -76,12 +90,15 @@ extern uint8_t pci_network_func;
 
 extern uint16_t pci_network_vendor;
 extern uint16_t pci_network_device;
-extern uint8_t pci_network_subclass;
 
+extern uint8_t pci_network_subclass;
 extern uint8_t pci_xhci_bus;
 extern uint8_t pci_xhci_slot;
 extern uint8_t pci_xhci_func;
 
 extern uint32_t pci_nvme_controller_count;
+extern uint32_t pci_ahci_controller_count;
+
+extern pci_ahci_controller_t *pci_ahci_controllers;
 
 #endif

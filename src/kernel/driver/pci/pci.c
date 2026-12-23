@@ -39,14 +39,15 @@ uint8_t pci_ide_slot = 0;
 uint8_t pci_ide_func = 0;
 
 pci_nvme_controller_t pci_nvme_controllers[PCI_MAX_NVME_CONTROLLERS];
+pci_ide_controller_t *pci_ide_controllers = NULL;
+pci_ahci_controller_t *pci_ahci_controllers = NULL;
 
 uint32_t pci_nvme_controller_count = 0;
-
-pci_ide_controller_t *pci_ide_controllers = NULL;
-
 uint32_t pci_ide_controller_count = 0;
+uint32_t pci_ahci_controller_count = 0;
 
 static pci_ide_controller_t *pci_ide_controllers_tail = NULL;
+static pci_ahci_controller_t *pci_ahci_controllers_tail = NULL;
 
 static void pci_ide_clear_controllers(void) {
     pci_ide_controller_t *current = pci_ide_controllers;
@@ -136,6 +137,49 @@ void pci_enable_mmio_busmaster(uint8_t bus, uint8_t slot, uint8_t func) {
     pci_write_word(bus, slot, func, 0x04, command);
 }
 
+static void pci_ahci_clear_controllers(void) {
+    pci_ahci_controller_t *current = pci_ahci_controllers;
+
+    while (current) {
+        pci_ahci_controller_t *next = current->next;
+
+        kfree(current);
+
+        current = next;
+    }
+
+    pci_ahci_controllers = NULL;
+    pci_ahci_controllers_tail = NULL;
+    pci_ahci_controller_count = 0;
+}
+
+static void pci_ahci_add_controller(uint8_t bus, uint8_t slot, uint8_t func, uint16_t vendor, uint16_t device, uint8_t prog_if, uint8_t subclass) {
+    pci_ahci_controller_t *controller = kmalloc(sizeof(pci_ahci_controller_t));
+
+    if (!controller) {
+        log_error("PCI: Failed to allocate AHCI controller entry!\n");
+        return;
+    }
+
+    controller->bus = bus;
+    controller->slot = slot;
+    controller->func = func;
+    controller->vendor_id = vendor;
+    controller->device_id = device;
+    controller->prog_if = prog_if;
+    controller->subclass = subclass;
+    controller->next = NULL;
+
+    if (!pci_ahci_controllers) {
+        pci_ahci_controllers = controller;
+    } else {
+        pci_ahci_controllers_tail->next = controller;
+    }
+
+    pci_ahci_controllers_tail = controller;
+    pci_ahci_controller_count++;
+}
+
 void pci_scan_function(uint8_t bus, uint8_t slot, uint8_t func) {
     uint16_t vendor = pci_read_word(bus, slot, func, 0x00);
 
@@ -149,12 +193,16 @@ void pci_scan_function(uint8_t bus, uint8_t slot, uint8_t func) {
 
     // AHCI
     if (class_code == 0x01 && subclass == 0x06 && prog_if == 0x01) {
+        uint16_t device = pci_read_word(bus, slot, func, 0x02);
+
         if (!pci_ahci_found) {
             pci_ahci_found = 1;
             pci_ahci_bus = bus;
             pci_ahci_slot = slot;
             pci_ahci_func = func;
         }
+
+        pci_ahci_add_controller(bus, slot, func, vendor, device, prog_if, subclass);
     }
 
     // xHCI
@@ -258,6 +306,7 @@ void pci_scan_bus(uint8_t bus) {
 
 void pci_scan(void) {
     pci_ide_clear_controllers();
+    pci_ahci_clear_controllers();
 
     pci_ide_found = 0;
     pci_ahci_found = 0;
@@ -287,8 +336,8 @@ void pci_enable_msi(uint8_t bus, uint8_t slot, uint8_t func, uint8_t vector) {
         if (cap_id == 0x05) {
             uint16_t control = pci_read_word(bus, slot, func, cap_ptr + 2);
 
-            uint32_t msg_addr = 0xFEE00000;   // LAPIC
-            uint16_t msg_data = vector;       // Interrupt vector
+            uint32_t msg_addr = 0xFEE00000;
+            uint16_t msg_data = vector;
 
             pci_write_dword(bus, slot, func, cap_ptr + 4, msg_addr);
             pci_write_word(bus, slot, func, cap_ptr + 8, msg_data);
@@ -304,7 +353,6 @@ void pci_enable_msi(uint8_t bus, uint8_t slot, uint8_t func, uint8_t vector) {
 uint64_t pci_get_bar5(uint8_t bus, uint8_t slot, uint8_t func) {
     uint32_t low = pci_read_dword(bus, slot, func, 0x24);
 
-    // I/O Bar
     if (low & 1) {
         return 0;
     }
@@ -323,12 +371,11 @@ uint64_t pci_get_bar0(uint8_t bus, uint8_t slot, uint8_t func) {
     uint32_t low = pci_read_dword(bus, slot, func, 0x10);
 
     if (low & 1) {
-        return 0; // I/O BAR
+        return 0;
     }
 
     uint64_t bar = low & 0xFFFFFFF0;
 
-    // 64-bit memory BAR
     if (((low >> 1) & 0x3) == 0x2) {
         uint32_t high = pci_read_dword(bus, slot, func, 0x14);
 
