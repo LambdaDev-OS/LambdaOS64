@@ -43,6 +43,7 @@ void tty_switch_or_create(int index);
 void tty_proccess_pending_switch(void);
 void tty_scroll_view(tty_t *tty, int delta);
 void tty_cursor_move(tty_t *tty, int delta);
+void tty_show(tty_t *tty);
 
 tty_t *tty_get(int id);
 tty_t *tty_current(void);

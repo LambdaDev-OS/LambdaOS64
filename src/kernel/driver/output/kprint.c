@@ -67,6 +67,11 @@ void kcursor(int x, int y) {
 }
 
 void kclear_screen() {
+    if (log_tty) {
+        tty_clear(log_tty);
+        return;
+    }
+
     if (boot_info->video_mode == VIDEO_MODE_FB) {
         fb_clear_screen();
     } else if (boot_info->video_mode == VIDEO_MODE_TEXT) {
@@ -110,6 +115,12 @@ void kprint(const char *s) {
     uint64_t flags;
 
     spin_lock_irqsave(&kprint_lock, flags);
+
+    if (log_tty) {
+        log_tty_write(WHITE, s);
+        spin_unlock_irqrestore(&kprint_lock, flags);
+        return;
+    }
 
     const char *start = s;
 
@@ -217,12 +228,17 @@ void kscroll_screen(void) {
 }
 
 void log_tty_ready(tty_t *t) {
+    uint64_t flags;
+    spin_lock_irqsave(&kprint_lock, flags);
+
+    t->active = false;
+    tty_write_buffer(t, early_log, early_len);
+    early_len = 0;
+    t->active = true;
+    tty_show(t);
     log_tty = t;
 
-    if (early_len > 0) {
-        tty_write_buffer(t, early_log, early_len);
-        early_len = 0;
-    }
+    spin_unlock_irqrestore(&kprint_lock, flags);
 }
 
 void log_kernel(const char *fmt, ...) {

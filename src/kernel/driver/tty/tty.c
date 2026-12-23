@@ -339,6 +339,19 @@ void tty_scroll_view(tty_t *tty, int delta) {
     tty_draw_view(tty);
 }
 
+void tty_show(tty_t *tty) {
+    fb_device_clear();
+
+    for (int y = 0; y < tty_rows; y++) {
+        for (int x = 0; x < tty_cols; x++) {
+            tty_cell_t *cell = &tty->screen[y * tty_cols + x];
+            fb_device_putc(x, y, cell->c, cell->color);
+        }
+    }
+
+    kcursor(tty->x, tty->y);
+}
+
 void tty_cursor_move(tty_t *tty, int delta) {
     if (!tty || !tty->screen) {
         return;
@@ -446,14 +459,11 @@ static void tty_putc(tty_t *tty, char c) {
         kcursor(tty->x, tty->y);
 
         if (serial_is_initialized()) {
-            if (c == '\b' || c == '\n' || tty->y != old_y || (old_x == tty_cols - 1 && c != '\b')) {
-
-                tty_serial_redraw(tty);
-
+            if (c == '\b') {
+                tty_serial_text("\b \b");
             } else {
                 tty_serial_color(tty->color);
                 serial_putc(c);
-                tty_serial_cursor(tty->x, tty->y);
             }
         }
     }

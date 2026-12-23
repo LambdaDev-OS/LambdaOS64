@@ -16,16 +16,16 @@ static partition_device_t *g_partitions = NULL;
 partition_device_t *g_boot_partition = NULL;
 partition_device_t *g_root_partition = NULL;
 
-static void partition_make_name(char *buffer,size_t size, const char *device, unsigned int number) {
+static void partition_make_name(char *buffer, size_t size, const char *device, unsigned int number) {
     if (!buffer || !device || size == 0) {
         return;
     }
 
-    if (strcmp(device, "sr0") == 0) {
-        snprintf(buffer, size, "%sp%u", device, number);
-    } else {
-        snprintf(buffer, size, "%s%u", device, number);
-    }
+    size_t len = strlen(device);
+
+    int needs_p = len > 0 && device[len - 1] >= '0' && device[len - 1] <= '9';
+
+    snprintf(buffer, size, needs_p ? "%sp%u" : "%s%u", device, number);
 }
 
 static int partition_read(void *ctx, uint64_t lba, uint32_t count, void *buffer) {
