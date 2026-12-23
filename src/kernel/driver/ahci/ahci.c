@@ -93,6 +93,33 @@ int ahci_init(void) {
 
         controller->implemented_ports = controller->regs->head.pi;
 
+        for (uint32_t i = 0; i < 32; i++) {
+            if (!(controller->implemented_ports & (1U << i))) {
+                continue;
+            }
+
+            ahci_port_context_t *port_ctx = kmalloc(sizeof(ahci_port_context_t));
+
+            if (!port_ctx) {
+                log_error("AHCI: Port context allocation failed!\n");
+                continue;
+            }
+
+            memset(port_ctx, 0, sizeof(*port_ctx));
+
+            port_ctx->port_num = (uint8_t)i;
+            port_ctx->regs = &controller->regs->ports[i];
+
+            if (!controller->ports) {
+                controller->ports = port_ctx;
+            } else {
+                controller->ports_tail->next = port_ctx;
+            }
+
+            controller->ports_tail = port_ctx;
+            controller->port_count++;
+        }
+
         controller->regs->head.ghc |= HBA_GHC_AE;
         controller->regs->head.ghc &= ~HBA_GHC_IE;
 
