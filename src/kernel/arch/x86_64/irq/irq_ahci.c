@@ -1,21 +1,19 @@
 #include <stdint.h>
 #include <ahci.h>
-#include <isr.h>
 
 void ahci_irq_handler(uint8_t irq, void *context) {
     (void)irq;
 
-    ahci_controller_t *controller = (ahci_controller_t *)context;
+    ahci_controller_t *controller = context;
 
     if (!controller || !controller->regs) {
         return;
     }
 
     volatile HBA_MEM *hba = controller->regs;
-
     uint32_t controller_status = hba->head.is;
 
-    if (controller_status == 0) {
+    if (!controller_status) {
         return;
     }
 
@@ -29,14 +27,13 @@ void ahci_irq_handler(uint8_t irq, void *context) {
         }
 
         volatile HBA_PORT *port = &hba->ports[i];
+        uint32_t status = port->is;
 
-        uint32_t port_status = port->is;
-
-        if (!port_status) {
+        if (!status) {
             continue;
         }
 
-        port->is = port_status;
+        port->is = status;
 
         for (ahci_port_context_t *p = controller->ports; p; p = p->next) {
 
@@ -44,13 +41,20 @@ void ahci_irq_handler(uint8_t irq, void *context) {
                 continue;
             }
 
-            p->irq_status |= port_status;
+            p->irq_status |= status;
 
-            if (port_status & HBA_PxIS_TFES) {
-                p->command_error = 1;
+            uint32_t active = p->active_slot;
+
+            if (active && (status & (HBA_PxIS_DHRS | HBA_PxIS_DPS | HBA_PxIS_TFES))) {
+
+                if (status & HBA_PxIS_TFES) {
+                    p->command_error = 1;
+                }
+
+                if (!(port->ci & active)) {
+                    p->command_completed = 1;
+                }
             }
-
-            p->command_completed = 1;
 
             break;
         }
