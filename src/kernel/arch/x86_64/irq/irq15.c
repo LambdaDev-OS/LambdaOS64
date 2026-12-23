@@ -1,8 +1,7 @@
-#include <isr.h>
+#include <ata.h>
 #include <stdint.h>
-#include <ports.h>
 
-void ata_secondary_irq_handler(void) {
-    uint8_t status = inb(0x177);
-    (void)status;
+void ata_secondary_irq_handler(uint8_t irq, void *context) {
+    (void)irq;
+    ata_channel_irq(context);
 }

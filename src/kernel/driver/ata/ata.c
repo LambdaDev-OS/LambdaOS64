@@ -26,7 +26,7 @@ ata_channel_t *ata_get_channel(size_t index) {
     return index < ata_channel_count ? &ata_channels[index] : NULL;
 }
 
-static void ata_channel_irq(ata_channel_t *ch) {
+void ata_channel_irq(ata_channel_t *ch) {
     if (ch->bus_master) {
         uint8_t st = inb(ch->bus_master + 2);
 
@@ -40,11 +40,6 @@ static void ata_channel_irq(ata_channel_t *ch) {
 
     ch->status = inb(ch->io_base + 7);
     ch->irq_fired = 1;
-}
-
-static void ata_irq(uint8_t irq, void *context) {
-    (void)irq;
-    ata_channel_irq(context);
 }
 
 static void pic_unmask(uint8_t irq) {
@@ -93,8 +88,9 @@ void ata_probe_channels(void) {
             ch->prdt_phys = pmm_alloc_page();
             ch->dma_phys = pmm_alloc_page();
 
-            if (!ch->prdt_phys || !ch->dma_phys ||
-                register_irq_shared_handler(ch->irq, ata_irq, ch) != 0) {
+            irq_shared_handler_t handler = ch->irq == 15 ? ata_secondary_irq_handler : ata_primary_irq_handler;
+
+            if (!ch->prdt_phys || !ch->dma_phys || register_irq_shared_handler(ch->irq, handler, ch) != 0) {
                 return;
             }
 

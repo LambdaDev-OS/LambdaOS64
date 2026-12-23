@@ -89,6 +89,7 @@ extern int g_use_ata;
 
 void ata_dma_init(void);
 void ata_probe_channels(void);
+void ata_channel_irq(ata_channel_t *ch);
 
 int ata_dma_read(uint32_t lba, uint8_t *buffer, uint8_t count);
 int ata_dma_write(uint32_t lba, uint16_t count, const void* in);

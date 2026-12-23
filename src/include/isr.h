@@ -55,8 +55,8 @@ void register_interrupt_handler(uint8_t n, isr_handler_t handler);
 void isr_common_handler(uint64_t vector, uint64_t error_code, void* frame_ptr);
 
 extern void irq0_handler(void);
-extern void ata_primary_irq_handler(void);
 extern void irq1_handler(void);
-extern void ata_secondary_irq_handler(void);
+extern void ata_primary_irq_handler(uint8_t irq, void *context);
+extern void ata_secondary_irq_handler(uint8_t irq, void *context);
 
 #endif

@@ -1,10 +1,7 @@
+#include <ata.h>
 #include <stdint.h>
-#include <ports.h>
-#include <kprint.h>
 
-void ata_primary_irq_handler(void) {
-    inb(0x1F7);
-
-    outb(0xA0, 0x20);
-    outb(0x20, 0x20);
+void ata_primary_irq_handler(uint8_t irq, void *context) {
+    (void)irq;
+    ata_channel_irq(context);
 }
