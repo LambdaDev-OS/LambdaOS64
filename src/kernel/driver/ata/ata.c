@@ -19,6 +19,8 @@ static uint8_t dma_buf[128 * 512] __attribute__((aligned(4)));
 
 static ata_channel_t ata_channels[2] = {{.io_base = 0x1F0, .control = 0x3F6, .bus_master = 0}, {.io_base = 0x170, .control = 0x376, .bus_master = 0}};
 
+static ata_irq_state_t ata_irq_states[2];
+
 ata_device_t boot_ata_device;
 
 ata_channel_t *ata_get_channel(uint8_t index) {

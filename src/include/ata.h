@@ -50,6 +50,18 @@ typedef struct {
     bool lba48_supported;
 } ata_device_t;
 
+typedef struct {
+    volatile uint8_t active;
+    volatile uint8_t completed;
+    volatile uint8_t error;
+    volatile uint8_t write;
+
+    volatile uint16_t sectors_total;
+    volatile uint16_t sectors_done;
+
+    uint8_t *buffer;
+} ata_irq_state_t;
+
 typedef enum {
     ATA_DEVICE_NONE = 0,
     ATA_DEVICE_ATA,

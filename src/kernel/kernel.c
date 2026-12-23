@@ -44,16 +44,15 @@ void init() {
     pit_init(100);
     log_kernel("PIT Initialized!\n");
 
+    // Enable Interrupts
+    enable_interrupts();
+    log_kernel("Enabled interrupts!\n");
+
     // Boot device check
     storage_init();
 
     // VFS Root
     vfs_init();
-
-    enable_interrupts();
-    log_kernel("Enabled interrupts!\n");
-
-    // vfs_cwd = vfs_root;
 }
 
 void kernel (void) {
