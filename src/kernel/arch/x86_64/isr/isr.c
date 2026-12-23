@@ -8,8 +8,53 @@
 #include <pit.h>
 #include <kprint.h>
 #include <task.h>
+#include <heap.h>
 
-static isr_handler_t interrupt_handlers[256] = { 0 };
+static isr_handler_t interrupt_handlers[256] = {0};
+static irq_shared_entry_t *irq_shared_handlers[16] = {0};
+
+static void ata_primary_shared_irq(uint8_t irq, void *context) {
+    (void)irq;
+    (void)context;
+
+    ata_primary_irq_handler();
+}
+
+static void ata_secondary_shared_irq(uint8_t irq, void *context) {
+    (void)irq;
+    (void)context;
+
+    ata_secondary_irq_handler();
+}
+
+int register_irq_shared_handler(uint8_t irq, irq_shared_handler_t handler, void *context) {
+    if (irq >= 16 || !handler) {
+        return -1;
+    }
+
+    irq_shared_entry_t *entry = kmalloc(sizeof(*entry));
+
+    if (!entry) {
+        return -1;
+    }
+
+    entry->handler = handler;
+    entry->context = context;
+
+    uint64_t flags;
+
+    asm volatile("pushfq; popq %0; cli" : "=r"(flags) :: "memory");
+
+    entry->next = irq_shared_handlers[irq];
+
+    irq_shared_handlers[irq] = entry;
+
+    if (flags & (1ULL << 9)) {
+        asm volatile("sti" ::: "memory");
+    }
+
+    return 0;
+}
 
 void register_interrupt_handler(uint8_t n, isr_handler_t handler) {
     interrupt_handlers[n] = handler;
@@ -80,6 +125,32 @@ void isr_common_handler(uint64_t vector, uint64_t error_code, void* frame_ptr_ra
     if (vector == 8) {
         panic_ex("DOUBLE FAULT", vector, error_code, &f);
     }
+
+    /*
+    if (vector >= 0x20 && vector <= 0x2F) {
+        uint8_t irq = (uint8_t)(vector - 0x20);
+
+        irq_shared_entry_t *entry = irq_shared_handlers[irq];
+
+        while (entry) {
+            entry->handler(irq, entry->context);
+            entry = entry->next;
+        }
+
+        if (interrupt_handlers[vector]) {
+            interrupt_handlers[vector]();
+        } else if (!irq_shared_handlers[irq]) {
+            panic_ex("UNHANDLED INTERRUPT", vector, error_code, &f);
+        }
+
+        if (vector >= 0x28) {
+            outb(0xA0, 0x20);
+        }
+
+        outb(0x20, 0x20);
+        
+        return;
+    } */
 
     if (vector >= 0x20 && vector <= 0x2F) {
         if (vector >= 0x28) {

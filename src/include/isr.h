@@ -39,6 +39,15 @@ struct raw_isr_frame {
 };
 
 typedef void (*isr_handler_t)(void);
+typedef void (*irq_shared_handler_t)(uint8_t irq, void *context);
+
+typedef struct irq_shared_entry {
+    irq_shared_handler_t handler;
+    void *context;
+    struct irq_shared_entry *next;
+} irq_shared_entry_t;
+
+int register_irq_shared_handler(uint8_t irq, irq_shared_handler_t handler, void *context);
 
 void isr_install();
 void enable_interrupts();
