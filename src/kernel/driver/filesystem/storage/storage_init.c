@@ -166,7 +166,7 @@ void storage_init(void) {
         }
     }
 
-    if (pci_ahci_found == 1 && ahci_init() == 0) {
+    if (pci_ahci_controllers != NULL && ahci_init() == 0) {
         int boot_port = ahci_find_port();
         int disk_index = 0;
 
