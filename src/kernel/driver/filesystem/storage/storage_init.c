@@ -31,10 +31,24 @@ static block_device_t extra_ahci_disks[31];
 
 static char ahci_disk_names[32][4];
 
+static ahci_port_context_t *ahci_get_port_context(ahci_controller_t *controller, uint8_t port_num) {
+    if (!controller) {
+        return NULL;
+    }
+
+    for (ahci_port_context_t *p = controller->ports; p; p = p->next) {
+        if (p->port_num == port_num) {
+            return p;
+        }
+    }
+
+    return NULL;
+}
+
 static int ahci_block_read(void *ctx, uint64_t lba, uint32_t count, void *buffer) {
     ahci_disk_context_t *disk = ctx;
 
-    if (!disk || !buffer || count == 0) {
+    if (!disk || !disk->port_ctx || !buffer || count == 0) {
         return -1;
     }
 
@@ -46,7 +60,7 @@ static int ahci_block_read(void *ctx, uint64_t lba, uint32_t count, void *buffer
     while (count > 0) {
         uint16_t n = count > 16 ? 16 : (uint16_t)count;
 
-        if (ahci_read(disk->port, lba, n, buffer) != 0) {
+        if (ahci_read(disk->port_ctx->port_num, lba, n, buffer) != 0) {
             return -1;
         }
 
@@ -61,7 +75,7 @@ static int ahci_block_read(void *ctx, uint64_t lba, uint32_t count, void *buffer
 static int ahci_block_write(void *ctx, uint64_t lba, uint32_t count, const void *buffer) {
     ahci_disk_context_t *disk = ctx;
 
-    if (!disk || !buffer || count == 0) {
+    if (!disk || !disk->port_ctx || !buffer || count == 0) {
         return -1;
     }
 
@@ -73,7 +87,7 @@ static int ahci_block_write(void *ctx, uint64_t lba, uint32_t count, const void 
     while (count > 0) {
         uint16_t n = count > 16 ? 16 : (uint16_t)count;
 
-        if (ahci_write(disk->port, lba, n, buffer) != 0) {
+        if (ahci_write(disk->port_ctx->port_num, lba, n, buffer) != 0) {
             return -1;
         }
 
@@ -162,9 +176,15 @@ void storage_init(void) {
             ahci_get_device_info(boot_port, &info) == 0 &&
             info.sector_size == 512) {
 
-            ahci_contexts[boot_port].port = (uint8_t)boot_port;
+            ahci_contexts[boot_port].controller = ahci_controllers;
+            ahci_contexts[boot_port].port_ctx = ahci_get_port_context(ahci_controllers, (uint8_t)boot_port);
             ahci_contexts[boot_port].sector_count = info.sector_count;
 
+            if (!ahci_contexts[boot_port].port_ctx) {
+                log_error("AHCI: Boot port context not found!\n");
+                return;
+            }
+            
             memset(&boot_disk, 0, sizeof(boot_disk));
 
             boot_disk.name = "sda";
@@ -195,8 +215,13 @@ void storage_init(void) {
 
             ahci_disk_context_t *ctx = &ahci_contexts[p];
 
-            ctx->port = (uint8_t)p;
+            ctx->controller = ahci_controllers;
+            ctx->port_ctx = ahci_get_port_context(ahci_controllers, (uint8_t)p);
             ctx->sector_count = info.sector_count;
+
+            if (!ctx->port_ctx) {
+                continue;
+            }
 
             int name_index = disk_index;
 

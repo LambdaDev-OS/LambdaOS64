@@ -4,9 +4,11 @@
 #include <stdint.h>
 #include <block.h>
 #include <ata.h>
+#include <ahci.h>
 
 typedef struct {
-    uint8_t port;
+    ahci_controller_t *controller;
+    ahci_port_context_t *port_ctx;
     uint64_t sector_count;
 } ahci_disk_context_t;
 
