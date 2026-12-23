@@ -10,9 +10,16 @@
 #include <paging.h>
 #include <storage.h>
 #include <hhdm.h>
+#include <isr.h>
 
 uint64_t abar = 0;
+
+uint32_t ahci_controller_count = 0;
+
+ahci_controller_t *ahci_controllers = NULL;
+
 static volatile HBA_MEM *hba = 0;
+
 int ahci_disk_port = -1;
 
 int ahci_init(void) {

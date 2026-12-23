@@ -68,6 +68,7 @@ KERNEL_C_FILES = \
 	src/kernel/shell/shell.c \
 	src/kernel/driver/output/serial.c \
 	src/kernel/driver/nvme/nvme.c \
+	src/kernel/arch/x86_64/irq/irq_ahci.c \
 	src/kernel/usr/entry.c
 
 KERNEL_ASM_FILES = \

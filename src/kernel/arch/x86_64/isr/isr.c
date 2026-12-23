@@ -42,7 +42,7 @@ int register_irq_shared_handler(uint8_t irq, irq_shared_handler_t handler, void 
     return 0;
 }
 
-int pci_unmask_irq(uint8_t irq) {
+int pic_unmask_irq(uint8_t irq) {
     if (irq >= 16) {
         return -1;
     }

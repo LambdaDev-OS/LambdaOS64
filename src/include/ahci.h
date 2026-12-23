@@ -223,7 +223,6 @@ extern uint32_t ahci_controller_count;
 
 extern int ahci_disk_port;
 
-// AHCI API
 int ahci_init(void);
 int ahci_read(uint8_t port_num, uint64_t lba, uint16_t count, void *buffer);
 int fat32_check_partition(uint8_t port);
@@ -231,6 +230,8 @@ int ahci_find_port(void);
 int ahci_write(uint8_t port_num, uint64_t lba, uint16_t count, const void *buffer);
 int ahci_get_device_info(int port, ahci_device_info_t *info);
 int ahci_port_is_sata(int port_num);
+
+void ahci_irq_handler(uint8_t irq, void *context);
 
 size_t devsda_write(vfs_node_t *node, const void *buf, size_t len);
 size_t devsda_read(vfs_node_t *node, void *buf, size_t len);
