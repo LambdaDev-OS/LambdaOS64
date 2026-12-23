@@ -166,16 +166,19 @@ config:
 	bash config.sh
 
 ahci:
-	@qemu-system-x86_64 -machine q35 -m 500M -drive file=build/fat.img,format=raw,if=none,id=disk0 -device ich9-ahci,id=ahci -device ide-hd,drive=disk0,bus=ahci.2 -serial stdio
+	@qemu-system-x86_64 -machine q35 -m 500M -drive file=build/lambdaos.iso,format=raw,if=none,id=disk0 -device ich9-ahci,id=ahci -device ide-hd,drive=disk0,bus=ahci.2 -serial stdio
 
 hda:
-	@qemu-system-x86_64 -hda build/fat.img -serial stdio
+	@qemu-system-x86_64 -hda file=build/fat.img -serial stdio
 
 uefi:
 	@qemu-system-x86_64 -machine q35 -m 512 -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE.fd -cdrom build/lambdaos.iso -serial stdio
 
 rom:
 	@qemu-system-x86_64 -cdrom build/lambdaos.iso -serial stdio
+
+nvme:
+	qemu-system-x86_64 -machine q35 -m 500M -serial stdio -drive file=build/fat.img,format=raw,if=none,id=nvm0 -device nvme,drive=nvm0,serial=lambda0,bootindex=0
 
 update:
 	git add .

@@ -98,7 +98,6 @@ int ahci_init(void) {
         controller->regs->head.ghc |= HBA_GHC_AE;
         controller->regs->head.ghc &= ~HBA_GHC_IE;
 
-        // Nur Ports mit SATA-Platte aufnehmen
         for (uint32_t i = 0; i < 32; i++) {
             if (!(controller->implemented_ports & (1U << i))) {
                 continue;
@@ -224,7 +223,6 @@ static void ahci_start_engine(volatile HBA_PORT *port) {
     port->cmd |= HBA_PORT_CMD_ST;
 }
 
-// Speicher pro Port aus dem PMM, Engine laeuft danach dauerhaft
 static int ahci_port_setup(ahci_port_context_t *p) {
     p->cmd_list_phys = pmm_alloc_page();
     uint64_t table_phys = pmm_alloc_page();
@@ -262,7 +260,6 @@ static int ahci_port_setup(ahci_port_context_t *p) {
     return 0;
 }
 
-// Wartet auf ahci_irq_handler. Ohne IRQ oder bei IF=0 wird gepollt.
 static int ahci_wait(ahci_port_context_t *p) {
     uint64_t flags;
     asm volatile("pushfq; popq %0" : "=r"(flags));
@@ -298,9 +295,7 @@ static int ahci_wait(ahci_port_context_t *p) {
     return (p->command_completed && !p->command_error) ? 0 : -1;
 }
 
-// Ein Befehl in Slot 0, Daten in p->data_phys
-static int ahci_command(ahci_port_context_t *p, uint8_t command, uint64_t lba,
-                        uint32_t count, uint32_t bytes, int write) {
+static int ahci_command(ahci_port_context_t *p, uint8_t command, uint64_t lba, uint32_t count, uint32_t bytes, int write) {
     volatile HBA_PORT *port = p->regs;
     uint8_t *table = (uint8_t *)p->cmd_tables[0];
     uint64_t start = rdtsc();
@@ -384,8 +379,7 @@ static int ahci_rw(uint32_t index, uint64_t lba, uint32_t count, void *buffer, i
             memcpy(data, buf, n * 512);
         }
 
-        result = ahci_command(p, write ? ATA_CMD_WRITE_DMA_EXT : ATA_CMD_READ_DMA_EXT,
-                              lba, n, n * 512, write);
+        result = ahci_command(p, write ? ATA_CMD_WRITE_DMA_EXT : ATA_CMD_READ_DMA_EXT, lba, n, n * 512, write);
 
         if (result == 0 && !write) {
             memcpy(buf, data, n * 512);
@@ -397,7 +391,7 @@ static int ahci_rw(uint32_t index, uint64_t lba, uint32_t count, void *buffer, i
     }
 
     if (result == 0 && write) {
-        result = ahci_command(p, 0xEA, 0, 0, 0, 0);     // FLUSH CACHE EXT
+        result = ahci_command(p, 0xEA, 0, 0, 0, 0);
     }
 
     __atomic_clear(&p->busy, __ATOMIC_RELEASE);

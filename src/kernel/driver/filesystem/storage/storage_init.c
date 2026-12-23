@@ -25,9 +25,6 @@ int g_use_ahci = 0;
 int g_use_ata = 0;
 int port;
 
-
-
-
 static ahci_port_context_t *ahci_get_port_context(uint32_t index) {
     for (ahci_controller_t *c = ahci_controllers; c; c = c->next) {
         for (ahci_port_context_t *p = c->ports; p; p = p->next) {
@@ -163,7 +160,7 @@ void storage_init(void) {
 
     if (pci_ahci_controllers != NULL && ahci_init() == 0 && ahci_port_count > 0) {
         int boot_port = ahci_find_port();
-        int disk_index = (boot_port >= 0) ? 1 : 0;      // sda = Boot-Platte
+        int disk_index = (boot_port >= 0) ? 1 : 0;
 
         ahci_disk_context_t *contexts = kcalloc(ahci_port_count, sizeof(*contexts));
         block_device_t *disks = kcalloc(ahci_port_count, sizeof(*disks));
