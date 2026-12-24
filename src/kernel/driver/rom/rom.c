@@ -78,11 +78,5 @@ void rom_init(void) {
     rom_disk.write = NULL;
     rom_disk.ctx = &atapi_cdrom;
 
-    if (!devfs_register_block_device("sr0", &rom_disk)) {
-        log_kernel("ROM: Device registration failed.\n");
-        return;
-    }
-
-    log_kernel("ROM: Registered /dev/sr0\n");
     log_kernel("ROM: Sector size: 2048 bytes\n");
 }
