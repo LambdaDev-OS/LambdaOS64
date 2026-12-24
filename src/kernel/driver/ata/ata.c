@@ -422,17 +422,28 @@ int ata_get_device_info_for(ata_device_t *device, ata_device_info_t *info) {
     return 0;
 }
 
+
 static int ata_wait_irq(ata_channel_t *ch) {
+    if (!ch || !ch->bus_master) {
+        return -1;
+    }
+
     uint64_t flags;
     asm volatile("pushfq; popq %0" : "=r"(flags));
     bool irqs_on = flags & (1ULL << 9);
+
     uint64_t start = rdtsc();
 
     for (;;) {
-        asm volatile("cli");
+        asm volatile("cli" ::: "memory");
+        
+        uint8_t bm_status = inb(ch->bus_master + 2);
 
-        if (!irqs_on) {
-            ata_channel_irq(ch);
+        if (bm_status & 0x04) {
+            ch->bm_status = bm_status;
+            outb(ch->bus_master + 2, bm_status);
+            ch->status = inb(ch->io_base + 7);
+            ch->irq_fired = 1;
         }
 
         if (ch->irq_fired || tsc_timeout(10000, start)) {
@@ -440,17 +451,18 @@ static int ata_wait_irq(ata_channel_t *ch) {
         }
 
         if (irqs_on) {
-            asm volatile("sti; hlt");
+            asm volatile("sti; hlt" ::: "memory");
         } else {
             asm volatile("pause");
         }
     }
 
     if (irqs_on) {
-        asm volatile("sti");
+        asm volatile("sti" ::: "memory");
     }
 
-    if (!ch->irq_fired || (ch->status & 0x21) || (ch->bm_status & 0x02)) {
+    if (!ch->irq_fired || (ch->status & 0x21) ||
+        (ch->bm_status & 0x02)) {
         return -1;
     }
 
