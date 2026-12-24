@@ -79,7 +79,7 @@ void ata_probe_channels(void) {
                 ch->control = i ? 0x376 : 0x3F6;
                 ch->irq = i ? 15 : 14;
             }
-            
+
             bool irq_valid = ch->irq >= 3 && ch->irq <= 15;
 
             if (!irq_valid) {
@@ -108,11 +108,16 @@ void ata_probe_channels(void) {
                 continue;
             }
 
-            if (register_irq_shared_handler(ch->irq, handler, ch) == 0) {
-                pic_unmask(ch->irq);
-                log_kernel("ATA: IRQ handler registered!\n");
-            } else {
-                log_error("ATA: IRQ registration failed! Using polling fallback.\n");
+            ch->irq_enabled = 0;
+
+            if (irq_valid) {
+                if (register_irq_shared_handler(ch->irq, handler, ch) == 0) {
+                    ch->irq_enabled = 1;
+                    pic_unmask(ch->irq);
+                    log_kernel("ATA: IRQ handler registered!\n");
+                } else {
+                    log_error("ATA: IRQ registration failed! Using polling fallback.\n");
+                }
             }
 
             ata_channel_count++;
@@ -445,9 +450,12 @@ static int ata_wait_irq(ata_channel_t *ch) {
             break;
         }
 
-        if (irqs_on) {
+        if (irqs_on && ch->irq_enabled) {
             asm volatile("sti; hlt" ::: "memory");
         } else {
+            if (irqs_on) {
+                asm volatile("sti" ::: "memory");
+            }
             asm volatile("pause");
         }
     }
