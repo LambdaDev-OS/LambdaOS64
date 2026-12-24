@@ -1,16 +1,6 @@
 #include <stdint.h>
 #include <ahci.h>
 
-#define AHCI_PXIS_FATAL_ERRORS ( \
-    HBA_PxIS_UFS | \
-    HBA_PxIS_TFES | \
-    (1U << 24) | /* HBDS */ \
-    (1U << 26) | /* IFS  */ \
-    (1U << 27) | /* INFS */ \
-    (1U << 28) | /* OFS  */ \
-    (1U << 29)  /* IPMS */ \
-)
-
 void ahci_irq_handler(uint8_t irq, void *context) {
     (void)irq;
 

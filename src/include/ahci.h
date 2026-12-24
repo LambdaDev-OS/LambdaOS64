@@ -33,16 +33,33 @@
 #define HBA_PxIS_DMPS    (1U << 7)
 #define HBA_PxIS_TFES    (1U << 30)
 
+#define HBA_PxIS_IPMS   (1U << 23)
+#define HBA_PxIS_OFS    (1U << 24)
+#define HBA_PxIS_INFS   (1U << 26)
+#define HBA_PxIS_IFS    (1U << 27)
+#define HBA_PxIS_HBDS   (1U << 28)
+#define HBA_PxIS_HBFS   (1U << 29)
+
 #define HBA_PxIE_DEFAULT ( \
     HBA_PxIS_DHRS | \
     HBA_PxIS_DPS  | \
     HBA_PxIS_UFS  | \
     HBA_PxIS_TFES | \
-    (1U << 24)    | \
-    (1U << 26)    | \
-    (1U << 27)    | \
-    (1U << 28)    | \
-    (1U << 29)    \
+    HBA_PxIS_OFS  | \
+    HBA_PxIS_INFS | \
+    HBA_PxIS_IFS  | \
+    HBA_PxIS_HBDS | \
+    HBA_PxIS_HBFS \
+)
+
+#define AHCI_PXIS_FATAL_ERRORS ( \
+    HBA_PxIS_UFS  | \
+    HBA_PxIS_TFES | \
+    HBA_PxIS_OFS  | \
+    HBA_PxIS_INFS | \
+    HBA_PxIS_IFS  | \
+    HBA_PxIS_HBDS | \
+    HBA_PxIS_HBFS \
 )
 
 #define AHCI_FIS_TYPE_REG_H2D 0x27
