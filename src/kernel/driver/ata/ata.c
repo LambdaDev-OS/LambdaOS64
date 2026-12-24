@@ -91,8 +91,32 @@ void ata_probe_channels(void) {
 
             irq_shared_handler_t handler = ch->irq == 15 ? ata_secondary_irq_handler : ata_primary_irq_handler;
 
-            if (!ch->prdt_phys || !ch->dma_phys || register_irq_shared_handler(ch->irq, handler, ch) != 0) {
-                return;
+            if (!ch->prdt_phys || !ch->dma_phys) {
+                log_error("ATA: Channel resource allocation failed.\n");
+
+                if (ch->prdt_phys) {
+                    pmm_free_page(ch->prdt_phys);
+                    ch->prdt_phys = 0;
+                }
+
+                if (ch->dma_phys) {
+                    pmm_free_page(ch->dma_phys);
+                    ch->dma_phys = 0;
+                }
+
+                continue;
+            }
+
+            if (register_irq_shared_handler(ch->irq, handler, ch) != 0) {
+                log_error("ATA: IRQ registration failed for channel.\n");
+
+                pmm_free_page(ch->prdt_phys);
+                pmm_free_page(ch->dma_phys);
+
+                ch->prdt_phys = 0;
+                ch->dma_phys = 0;
+
+                continue;
             }
 
             ata_channel_count++;

@@ -264,9 +264,8 @@ static int ahci_port_setup(ahci_port_context_t *p) {
     return 0;
 }
 
-
 static int ahci_wait(ahci_port_context_t *p) {
-    if (!p || !p->controller || p->controller->irq_line < 3 || p->controller->irq_line > 15) {
+    if (!p || !p->regs || !p->active_slot) {
         return -1;
     }
 
@@ -277,23 +276,45 @@ static int ahci_wait(ahci_port_context_t *p) {
         return -1;
     }
 
+    bool irq_available = p->controller && p->controller->irq_line >= 3 && p->controller->irq_line <= 15;
+
     uint64_t start = rdtsc();
 
     for (;;) {
         asm volatile("cli" ::: "memory");
 
-        if (p->command_error || p->command_completed || tsc_timeout(10000, start)) {
+        uint32_t status = p->regs->is;
+
+        if (status & AHCI_PXIS_FATAL_ERRORS) {
+            p->regs->is = status;
+            __atomic_store_n(&p->command_error, 1, __ATOMIC_RELEASE);
+        }
+
+        if (!(p->regs->ci & p->active_slot)) {
+            __atomic_store_n(&p->command_completed, 1, __ATOMIC_RELEASE);
+        }
+
+        if (p->command_error || p->command_completed ||
+            tsc_timeout(10000, start)) {
             break;
         }
 
-        asm volatile("sti; hlt" ::: "memory");
+        if (irq_available) {
+            asm volatile("sti; hlt" ::: "memory");
+        } else {
+            asm volatile("sti" ::: "memory");
+            asm volatile("pause");
+        }
     }
+
+    asm volatile("cli" ::: "memory");
+
+    int result = (p->command_completed && !p->command_error) ? 0 : -1;
 
     asm volatile("sti" ::: "memory");
 
-    return (p->command_completed && !p->command_error) ? 0 : -1;
+    return result;
 }
-
 
 static int ahci_command(ahci_port_context_t *p, uint8_t command, uint64_t lba, uint32_t count, uint32_t bytes, int write) {
     uint64_t flags;
