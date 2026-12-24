@@ -160,12 +160,16 @@ int ahci_init(void) {
                 controller->regs->head.ghc |= HBA_GHC_IE;
                 log_kernel("AHCI: Shared IRQ handler registered!\n");
             } else {
-                controller->irq_line = 0;       // dann Polling
-                log_error("AHCI: IRQ handler registration failed!\n");
+                controller->irq_line = 0;
+                controller->regs->head.ghc &= ~HBA_GHC_IE;
+
+                log_error("AHCI: IRQ handler registration failed! Controller cannot perform I/O.\n");
             }
         } else {
-            controller->irq_line = 0;           // dann Polling
-            log_error("AHCI: No usable PCI INTx IRQ!\n");
+            controller->irq_line = 0;
+            controller->regs->head.ghc &= ~HBA_GHC_IE;
+
+            log_error("AHCI: No usable PCI INTx IRQ! Controller cannot perform I/O.\n");
         }
 
         log_kernel("AHCI: Controller initialized!\n");
