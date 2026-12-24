@@ -447,7 +447,7 @@ bool atapi_read_capacity(atapi_device_t *device, uint32_t *sector_size, uint32_t
 void atapi_init(void) {
     log_kernel("Scanning for ATAPI devices...\n");
 
-    for (uint8_t channel = 0; channel < 2; channel++) {
+    for (size_t channel = 0; channel < ata_channel_count; channel++) {
         ata_channel_t *ch = ata_get_channel(channel);
 
         if (!ch) {
