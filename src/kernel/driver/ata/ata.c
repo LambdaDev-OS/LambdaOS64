@@ -422,7 +422,6 @@ int ata_get_device_info_for(ata_device_t *device, ata_device_info_t *info) {
     return 0;
 }
 
-
 static int ata_wait_irq(ata_channel_t *ch) {
     if (!ch || !ch->bus_master) {
         return -1;

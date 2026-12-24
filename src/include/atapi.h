@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <ata.h>
+#include <stddef.h>
 
 #define ATA_REG_SECCOUNT  2
 #define ATA_REG_LBA_LOW   3
@@ -26,6 +27,10 @@ typedef struct {
 } atapi_device_t;
 
 extern atapi_device_t atapi_cdrom;
+extern atapi_device_t *atapi_devices;
+extern size_t atapi_device_count;
+
+atapi_device_t *atapi_get_device(size_t index);
 
 void atapi_init(void);
 
