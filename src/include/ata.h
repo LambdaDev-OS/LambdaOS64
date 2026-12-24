@@ -42,6 +42,7 @@ typedef struct {
     uint16_t control;
     uint16_t bus_master;
     uint8_t irq;
+    uint8_t irq_enabled;
 
     volatile uint8_t irq_fired;
     volatile uint8_t status;
@@ -82,8 +83,6 @@ extern ata_device_t boot_ata_device;
 extern size_t ata_channel_count;
 
 ata_channel_t *ata_get_channel(size_t index);
-
-uint8_t irq_enabled;
 
 extern int port;
 extern int g_use_ahci;
