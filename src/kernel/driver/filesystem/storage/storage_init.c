@@ -171,6 +171,19 @@ void storage_init(void) {
         }
 
         for (uint32_t p = 0; p < ahci_port_count; p++) {
+            ahci_port_context_t *port_ctx = ahci_get_port_context(p);
+
+            if (!port_ctx || !port_ctx->controller) {
+                continue;
+            }
+
+            uint8_t irq = port_ctx->controller->irq_line;
+
+            if (irq < 3 || irq > 15) {
+                log_error("AHCI: Skipping port %u: No usable IRQ!\n", p);
+                continue;
+            }
+
             ahci_device_info_t info;
 
             if (ahci_get_device_info(p, &info) != 0 || info.sector_size != 512) {
@@ -190,8 +203,8 @@ void storage_init(void) {
                 name[3] = 'a' + index % 26;
             }
 
-            contexts[p].port_ctx = ahci_get_port_context(p);
-            contexts[p].controller = contexts[p].port_ctx->controller;
+            contexts[p].port_ctx = port_ctx;
+            contexts[p].controller = port_ctx->controller;
             contexts[p].sector_count = info.sector_count;
 
             block_device_t *disk = &disks[p];
