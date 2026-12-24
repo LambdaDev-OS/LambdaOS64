@@ -83,6 +83,8 @@ extern size_t ata_channel_count;
 
 ata_channel_t *ata_get_channel(size_t index);
 
+uint8_t irq_enabled;
+
 extern int port;
 extern int g_use_ahci;
 extern int g_use_ata;
