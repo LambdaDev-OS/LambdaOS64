@@ -337,16 +337,27 @@ static int ahci_command(ahci_port_context_t *p, uint8_t command, uint64_t lba, u
         prdt->dbc = bytes - 1;
     }
 
+    if (!(flags & (1ULL << 9))) {
+        return -4;
+    }
+
+    asm volatile("cli" ::: "memory");
+
     port->is = 0xFFFFFFFF;
+    p->controller->regs->head.is = (1U << p->port_num);
     p->irq_status = 0;
     p->command_completed = 0;
     p->command_error = 0;
     p->active_slot = 1;
 
     asm volatile("" ::: "memory");
+
     port->ci = 1;
 
+    asm volatile("sti" ::: "memory");
+
     int result = ahci_wait(p);
+
     p->active_slot = 0;
 
     if (result != 0) {
