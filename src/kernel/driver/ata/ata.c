@@ -107,20 +107,14 @@ void ata_probe_channels(void) {
                 continue;
             }
 
-            if (register_irq_shared_handler(ch->irq, handler, ch) != 0) {
-                log_error("ATA: IRQ registration failed for channel.\n");
-
-                pmm_free_page(ch->prdt_phys);
-                pmm_free_page(ch->dma_phys);
-
-                ch->prdt_phys = 0;
-                ch->dma_phys = 0;
-
-                continue;
+            if (register_irq_shared_handler(ch->irq, handler, ch) == 0) {
+                pic_unmask(ch->irq);
+                log_kernel("ATA: IRQ handler registered!\n");
+            } else {
+                log_error("ATA: IRQ registration failed! Using polling fallback.\n");
             }
 
             ata_channel_count++;
-            pic_unmask(ch->irq);
             outb(ch->control, 0x00);
         }
     }
@@ -436,7 +430,7 @@ static int ata_wait_irq(ata_channel_t *ch) {
 
     for (;;) {
         asm volatile("cli" ::: "memory");
-        
+
         uint8_t bm_status = inb(ch->bus_master + 2);
 
         if (bm_status & 0x04) {
