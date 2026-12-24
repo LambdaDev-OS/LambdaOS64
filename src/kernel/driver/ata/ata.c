@@ -80,7 +80,8 @@ void ata_probe_channels(void) {
                 ch->irq = i ? 15 : 14;
             }
 
-            if (ch->irq >= 16) {
+            if (ch->irq < 3 || ch->irq > 15) {
+                log_error("ATA: Skipping channel: invalid PIC IRQ %u.\n", ch->irq);
                 continue;
             }
 
