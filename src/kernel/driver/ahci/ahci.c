@@ -299,10 +299,8 @@ static int ahci_command(ahci_port_context_t *p, uint8_t command, uint64_t lba, u
     uint8_t *table = (uint8_t *)p->cmd_tables[0];
     uint64_t start = rdtsc();
 
-    while (port->tfd & (0x80 | 0x08)) {
-        if (tsc_timeout(10000, start)) {
-            return -2;
-        }
+    if (port->tfd & (0x80 | 0x08)) {
+        return -2;
     }
 
     memset(table, 0, 256);
