@@ -79,10 +79,11 @@ void ata_probe_channels(void) {
                 ch->control = i ? 0x376 : 0x3F6;
                 ch->irq = i ? 15 : 14;
             }
+            
+            bool irq_valid = ch->irq >= 3 && ch->irq <= 15;
 
-            if (ch->irq < 3 || ch->irq > 15) {
-                log_error("ATA: Skipping channel: invalid PIC IRQ %u.\n", ch->irq);
-                continue;
+            if (!irq_valid) {
+                log_error("ATA: Invalid PIC IRQ %u. Using polling fallback.\n", ch->irq);
             }
 
             ch->bus_master = bm ? bm + i * 8 : 0;
