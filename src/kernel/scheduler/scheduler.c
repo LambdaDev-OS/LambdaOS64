@@ -173,12 +173,14 @@ static void scheduler_switch_next(void) {
         prev->voluntary_ctxt_switches++;
     }
 
-    spin_unlock_irqrestore(&scheduler_lock, flags);
+    spin_unlock(&scheduler_lock);
 
     if (prev != next) {
         scheduler_activate_task(next);
         context_switch(prev, next);
     }
+
+    local_irq_restore(flags);
 }
 
 void schedule(void) {
@@ -273,7 +275,7 @@ void task_exit(void) {
     current = next;
     next->state = TASK_RUNNING;
 
-    spin_unlock_irqrestore(&scheduler_lock, flags);
+    spin_unlock(&scheduler_lock);
 
     scheduler_activate_task(next);
     context_switch(old, next);
@@ -475,6 +477,7 @@ struct task *task_create_name(task_entry_t entry, const char *name) {
     *(--sp) = (uint64_t)task->entry;
     *(--sp) = (uint64_t)task_trampoline;
 
+    *(--sp) = 0x2; // rflags
     *(--sp) = 0; // rbx
     *(--sp) = 0; // rbp
     *(--sp) = 0; // r12
@@ -566,6 +569,7 @@ struct task *task_create_user(task_entry_t entry, const char *name, uint64_t uid
     *(--sp) = (uint64_t)(uintptr_t)task;
     *(--sp) = (uint64_t)(uintptr_t)task_user_trampoline;
 
+    *(--sp) = 0x2; // rflags
     *(--sp) = 0; // rbx
     *(--sp) = 0; // rbp
     *(--sp) = 0; // r12

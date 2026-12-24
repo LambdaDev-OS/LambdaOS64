@@ -3,9 +3,7 @@ global context_switch
 section .text
 
 context_switch:
-    ; RDI = old
-    ; RSI = new
-
+    pushfq
     push rbx
     push rbp
     push r12
@@ -15,7 +13,6 @@ context_switch:
 
     test rdi, rdi
     jz .no_old
-
     mov [rdi + 0x10], rsp
 
 .no_old:
@@ -27,5 +24,5 @@ context_switch:
     pop r12
     pop rbp
     pop rbx
-
+    popfq
     ret
