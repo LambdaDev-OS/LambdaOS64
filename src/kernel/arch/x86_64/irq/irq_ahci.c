@@ -1,6 +1,16 @@
 #include <stdint.h>
 #include <ahci.h>
 
+#define AHCI_PXIS_FATAL_ERRORS ( \
+    HBA_PxIS_UFS | \
+    HBA_PxIS_TFES | \
+    (1U << 24) | /* HBDS */ \
+    (1U << 26) | /* IFS  */ \
+    (1U << 27) | /* INFS */ \
+    (1U << 28) | /* OFS  */ \
+    (1U << 29)  /* IPMS */ \
+)
+
 void ahci_irq_handler(uint8_t irq, void *context) {
     (void)irq;
 
@@ -36,7 +46,6 @@ void ahci_irq_handler(uint8_t irq, void *context) {
         port->is = status;
 
         for (ahci_port_context_t *p = controller->ports; p; p = p->next) {
-
             if (p->port_num != i) {
                 continue;
             }
@@ -45,14 +54,13 @@ void ahci_irq_handler(uint8_t irq, void *context) {
 
             uint32_t active = p->active_slot;
 
-            if (active && (status & (HBA_PxIS_DHRS | HBA_PxIS_DPS | HBA_PxIS_TFES))) {
-
-                if (status & HBA_PxIS_TFES) {
-                    p->command_error = 1;
-                }
-
-                if (!(port->ci & active)) {
-                    p->command_completed = 1;
+            if (active) {
+                if (status & AHCI_PXIS_FATAL_ERRORS) {
+                    __atomic_store_n(&p->command_error, 1, __ATOMIC_RELEASE);
+                } else if (status & (HBA_PxIS_DHRS | HBA_PxIS_DPS)) {
+                    if (!(port->ci & active)) {
+                        __atomic_store_n(&p->command_completed, 1, __ATOMIC_RELEASE);
+                    }
                 }
             }
 
