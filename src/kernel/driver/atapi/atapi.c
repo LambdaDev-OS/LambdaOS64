@@ -9,6 +9,33 @@
 
 atapi_device_t atapi_cdrom = {0};
 
+atapi_device_t *atapi_devices = NULL;
+size_t atapi_device_count = 0;
+
+atapi_device_t *atapi_get_device(size_t index) {
+    if (index >= atapi_device_count) {
+        return NULL;
+    }
+
+    return &atapi_devices[index];
+}
+
+static bool atapi_register_device(ata_channel_t *channel, uint8_t drive) {
+    if (!channel || !atapi_devices ||
+        atapi_device_count >= ata_channel_count * 2) {
+        return false;
+    }
+
+    atapi_device_t *device = &atapi_devices[atapi_device_count++];
+
+    memset(device, 0, sizeof(*device));
+    device->channel = channel;
+    device->drive = drive;
+    device->present = 1;
+
+    return true;
+}
+
 bool atapi_detect_device(ata_channel_t *channel, uint8_t drive) {
     uint16_t io = channel->io_base;
 
