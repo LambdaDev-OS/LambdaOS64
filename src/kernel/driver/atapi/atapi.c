@@ -162,9 +162,9 @@ bool atapi_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t ident
 
     outb(io + ATA_REG_COMMAND, ATA_CMD_IDENTIFY_PACKET);
 
-    uint32_t timeout = 1000000;
+    uint64_t start = rdtsc();
 
-    while (timeout--) {
+    while (!tsc_timeout(10000, start)) {
         status = inb(io + ATA_REG_STATUS);
 
         if (status == 0x00 || status == 0xFF) {
@@ -174,9 +174,11 @@ bool atapi_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t ident
         if (!(status & ATA_SR_BSY)) {
             break;
         }
+
+        asm volatile("pause");
     }
 
-    if (timeout == 0) {
+    if (status & ATA_SR_BSY) {
         goto cleanup;
     }
 
