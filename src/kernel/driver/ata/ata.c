@@ -27,6 +27,21 @@ ata_channel_t *ata_get_channel(size_t index) {
 }
 
 void ata_channel_irq(ata_channel_t *ch) {
+    if (!ch) {
+        return;
+    }
+
+    if (__atomic_load_n(&ch->irq_expected, __ATOMIC_ACQUIRE)) {
+        uint8_t status = inb(ch->io_base + 7);
+
+        if (status != 0x00 && status != 0xFF) {
+            ch->status = status;
+            __atomic_store_n(&ch->irq_fired, 1, __ATOMIC_RELEASE);
+        }
+
+        return;
+    }
+
     if (ch->bus_master) {
         uint8_t st = inb(ch->bus_master + 2);
 
