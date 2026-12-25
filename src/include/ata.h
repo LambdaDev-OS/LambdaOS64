@@ -45,6 +45,7 @@ typedef struct {
     uint8_t irq_enabled;
 
     volatile uint8_t irq_fired;
+    volatile uint8_t irq_expected;
     volatile uint8_t status;
     volatile uint8_t bm_status;
     volatile uint8_t busy;
