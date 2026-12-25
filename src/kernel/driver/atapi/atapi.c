@@ -284,7 +284,8 @@ static bool atapi_wait(ata_channel_t *channel, uint8_t *status_out) {
 
     uint16_t io = channel->io_base;
     uint64_t start = rdtsc();
-    bool use_irq = channel->irq_enabled != 0;
+    
+    bool use_irq = channel->irq_enabled != 0 && __atomic_load_n(&channel->irq_expected, __ATOMIC_ACQUIRE) != 0;
 
     while (!tsc_timeout(10000, start)) {
         uint8_t status;
