@@ -188,7 +188,13 @@ bool atapi_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t ident
 }
 
 bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
+    if (!channel || !atapi_lock_channel(channel)) {
+        return false;
+    }
+
+    bool success = false;
     uint16_t io = channel->io_base;
+    uint8_t status;
 
     outb(io + ATA_REG_DRIVE, drive ? 0xB0 : 0xA0);
 
@@ -196,10 +202,10 @@ bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
         inb(channel->control);
     }
 
-    uint8_t status = inb(io + ATA_REG_STATUS);
+    status = inb(io + ATA_REG_STATUS);
 
     if (status == 0x00 || status == 0xFF) {
-        return false;
+        goto cleanup;
     }
 
     outb(io + ATA_REG_FEATURES, 0);
@@ -216,26 +222,23 @@ bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
         status = inb(io + ATA_REG_STATUS);
 
         if (status == 0 || status == 0xFF) {
-            return false;
+            goto cleanup;
         }
 
-        if (!(status & ATA_SR_BSY) && (status & 0x08)) {
+        if (!(status & ATA_SR_BSY) && (status & ATA_SR_DRQ)) {
             break;
         }
     }
 
     if (timeout == 0) {
-        return false;
+        goto cleanup;
     }
 
     uint16_t packet[6] = {0};
 
-    outw(io + ATA_REG_DATA, packet[0]);
-    outw(io + ATA_REG_DATA, packet[1]);
-    outw(io + ATA_REG_DATA, packet[2]);
-    outw(io + ATA_REG_DATA, packet[3]);
-    outw(io + ATA_REG_DATA, packet[4]);
-    outw(io + ATA_REG_DATA, packet[5]);
+    for (int i = 0; i < 6; i++) {
+        outw(io + ATA_REG_DATA, packet[i]);
+    }
 
     timeout = 1000000;
 
@@ -243,7 +246,7 @@ bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
         status = inb(io + ATA_REG_STATUS);
 
         if (status == 0 || status == 0xFF) {
-            return false;
+            goto cleanup;
         }
 
         if (!(status & ATA_SR_BSY)) {
@@ -252,10 +255,14 @@ bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
     }
 
     if (timeout == 0) {
-        return false;
+        goto cleanup;
     }
 
-    return !(status & 0x01);
+    success = !(status & ATA_SR_ERR);
+
+cleanup:
+    atapi_unlock_channel(channel);
+    return success;
 }
 
 static bool atapi_wait(ata_channel_t *channel, uint8_t *status_out) {
