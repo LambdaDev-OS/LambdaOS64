@@ -284,21 +284,34 @@ static bool atapi_wait(ata_channel_t *channel, uint8_t *status_out) {
 
     uint16_t io = channel->io_base;
     uint64_t start = rdtsc();
+    bool use_irq = channel->irq_enabled != 0;
 
     while (!tsc_timeout(10000, start)) {
         uint8_t status;
 
-        if (channel->irq_expected && channel->irq_enabled) {
+        if (use_irq) {
             if (__atomic_exchange_n(&channel->irq_fired, 0, __ATOMIC_ACQUIRE)) {
                 status = channel->status;
             } else {
-                asm volatile("pause");
+                uint64_t irq_start = rdtsc();
+
+                while (!tsc_timeout(2, irq_start)) {
+                    if (__atomic_exchange_n(&channel->irq_fired, 0, __ATOMIC_ACQUIRE)) {
+                        status = channel->status;
+                        goto check_status;
+                    }
+
+                    asm volatile("pause");
+                }
+
+                use_irq = false;
                 continue;
             }
         } else {
             status = inb(io + ATA_REG_STATUS);
         }
 
+check_status:
         if (status == 0x00 || status == 0xFF) {
             return false;
         }
