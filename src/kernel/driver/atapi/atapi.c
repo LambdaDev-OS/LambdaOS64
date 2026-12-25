@@ -400,7 +400,8 @@ static bool atapi_send_packet(ata_channel_t *channel, uint8_t drive, const uint1
     return false;
 }
 
-bool atapi_read_blocks(atapi_device_t *device,uint32_t lba, uint32_t count, void *buffer) {
+
+bool atapi_read_blocks(atapi_device_t *device, uint32_t lba, uint32_t count, void *buffer) {
     if (!device || !device->present || !device->channel || !buffer || count == 0) {
         return false;
     }
@@ -409,16 +410,18 @@ bool atapi_read_blocks(atapi_device_t *device,uint32_t lba, uint32_t count, void
         return false;
     }
 
-    uint16_t packet[6];
-    atapi_build_read12(packet, lba, count);
-
     if (!atapi_lock_channel(device->channel)) {
         return false;
     }
 
+    bool success = false;
+    uint8_t status = 0;
+    uint16_t packet[6];
+
+    atapi_build_read12(packet, lba, count);
+
     if (!atapi_send_packet(device->channel, device->drive, packet)) {
-        atapi_unlock_channel(device->channel);
-        return false;
+        goto cleanup;
     }
 
     uint32_t total = count * 2048;
@@ -427,22 +430,22 @@ bool atapi_read_blocks(atapi_device_t *device,uint32_t lba, uint32_t count, void
     while (offset < total) {
         uint32_t bytes_read = 0;
 
-        if (!atapi_read_data_phase(device->channel, (uint8_t *)buffer + offset, total - offset, &bytes_read)) {
-            return false;
+        if (!atapi_read_data_phase(device->channel, (uint8_t*)buffer + offset, total - offset, &bytes_read)) {
+            goto cleanup;
         }
 
         offset += bytes_read;
     }
 
-    uint8_t status;
-
     if (!atapi_wait(device->channel, &status)) {
-        return false;
+        goto cleanup;
     }
 
-    atapi_unlock_channel(device->channel);
+    success = !(status & ATA_SR_ERR) && !(status & ATA_SR_DRQ);
 
-    return !(status & ATA_SR_ERR) && !(status & ATA_SR_DRQ);
+cleanup:
+    atapi_unlock_channel(device->channel);
+    return success;
 }
 
 bool atapi_read_capacity(atapi_device_t *device, uint32_t *sector_size, uint32_t *sector_count) {
