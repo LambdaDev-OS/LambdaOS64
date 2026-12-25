@@ -426,6 +426,10 @@ static bool atapi_send_packet(ata_channel_t *channel, uint8_t drive, const uint1
     outb(io + ATA_REG_FEATURES, 0);
     outb(io + ATA_REG_LBA_MID, 0x00);
     outb(io + ATA_REG_LBA_HIGH, 0x08);
+
+    __atomic_store_n(&channel->irq_fired, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&channel->irq_expected, channel->irq_enabled, __ATOMIC_RELEASE);
+
     outb(io + ATA_REG_COMMAND, 0xA0);
     atapi_delay(channel);
 
