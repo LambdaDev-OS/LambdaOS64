@@ -44,6 +44,15 @@ static void atapi_unlock_channel(ata_channel_t *channel) {
     __atomic_clear(&channel->busy, __ATOMIC_RELEASE);
 }
 
+static void atapi_end_command(ata_channel_t *channel) {
+    if (!channel) {
+        return;
+    }
+
+    __atomic_store_n(&channel->irq_expected, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&channel->irq_fired, 0, __ATOMIC_RELEASE);
+}
+
 static bool atapi_register_device(ata_channel_t *channel, uint8_t drive) {
     if (!channel) {
         log_error("ATAPI: Channel is NULL!\n");
@@ -284,7 +293,7 @@ static bool atapi_wait(ata_channel_t *channel, uint8_t *status_out) {
 
     uint16_t io = channel->io_base;
     uint64_t start = rdtsc();
-    
+
     bool use_irq = channel->irq_enabled != 0 && __atomic_load_n(&channel->irq_expected, __ATOMIC_ACQUIRE) != 0;
 
     while (!tsc_timeout(10000, start)) {
@@ -498,6 +507,7 @@ bool atapi_read_blocks(atapi_device_t *device, uint32_t lba, uint32_t count, voi
     success = !(status & ATA_SR_ERR) && !(status & ATA_SR_DRQ);
 
 cleanup:
+    atapi_end_command(device->channel);
     atapi_unlock_channel(device->channel);
     return success;
 }
@@ -552,6 +562,7 @@ bool atapi_read_capacity(atapi_device_t *device, uint32_t *sector_size, uint32_t
     success = true;
 
 cleanup:
+    atapi_end_command(device->channel);
     atapi_unlock_channel(device->channel);
     return success;
 }
