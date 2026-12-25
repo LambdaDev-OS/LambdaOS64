@@ -434,39 +434,25 @@ static bool atapi_send_packet(ata_channel_t *channel, uint8_t drive, const uint1
     atapi_delay(channel);
 
 
-    uint64_t start = rdtsc();
-
-    while (!tsc_timeout(10000, start)) {
-        status = inb(io + ATA_REG_STATUS);
-
-        if (status == 0x00 || status == 0xFF) {
-            return false;
-        }
-
-        if (status & ATA_SR_BSY) {
-            asm volatile("pause");
-            continue;
-        }
-
-        if (status & ATA_SR_ERR) {
-            return false;
-        }
-
-        if (status & ATA_SR_DRQ) {
-            for (int i = 0; i < 6; i++) {
-                outw(io + ATA_REG_DATA, packet[i]);
-            }
-
-            atapi_delay(channel);
-            return true;
-        }
-
-        asm volatile("pause");
+    if (!atapi_wait(channel, &status)) {
+        return false;
     }
 
-    return false;
-}
+    if (status & ATA_SR_ERR) {
+        return false;
+    }
 
+    if (!(status & ATA_SR_DRQ)) {
+        return false;
+    }
+
+    for (int i = 0; i < 6; i++) {
+        outw(io + ATA_REG_DATA, packet[i]);
+    }
+
+    atapi_delay(channel);
+    return true;
+}
 
 bool atapi_read_blocks(atapi_device_t *device, uint32_t lba, uint32_t count, void *buffer) {
     if (!device || !device->present || !device->channel || !buffer || count == 0) {
