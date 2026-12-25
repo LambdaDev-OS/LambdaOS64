@@ -448,47 +448,58 @@ cleanup:
     return success;
 }
 
+
 bool atapi_read_capacity(atapi_device_t *device, uint32_t *sector_size, uint32_t *sector_count) {
-    if (!device || !device->present || !sector_size || !sector_count) {
+    if (!device || !device->present || !device->channel || !sector_size || !sector_count) {
         return false;
     }
 
+    if (!atapi_lock_channel(device->channel)) {
+        return false;
+    }
+
+    bool success = false;
     uint16_t packet[6] = {0};
+    uint8_t response[8] = {0};
+    uint32_t bytes_read = 0;
+    uint8_t status = 0;
 
     packet[0] = 0x0025;
 
     if (!atapi_send_packet(device->channel, device->drive, packet)) {
-        return false;
+        goto cleanup;
     }
 
-    uint8_t response[8] = {0};
-    uint32_t bytes_read = 0;
-
     if (!atapi_read_data_phase(device->channel, response, sizeof(response), &bytes_read)) {
-        return false;
+        goto cleanup;
+    }
+
+    if (bytes_read != sizeof(response)) {
+        goto cleanup;
+    }
+
+    if (!atapi_wait(device->channel, &status)) {
+        goto cleanup;
+    }
+
+    if ((status & (ATA_SR_ERR | ATA_SR_DRQ)) != 0) {
+        goto cleanup;
     }
 
     uint32_t last_lba = ((uint32_t)response[0] << 24) | ((uint32_t)response[1] << 16) | ((uint32_t)response[2] << 8) | (uint32_t)response[3];
     uint32_t block_size = ((uint32_t)response[4] << 24) | ((uint32_t)response[5] << 16) | ((uint32_t)response[6] << 8) | (uint32_t)response[7];
 
-    uint8_t status;
-
-    if (!atapi_wait(device->channel, &status)) {
-        return false;
-    }
-
-    if ((status & (ATA_SR_ERR | ATA_SR_DRQ)) != 0) {
-        return false;
-    }
-
     if (last_lba == UINT32_MAX || block_size != 2048) {
-        return false;
+        goto cleanup;
     }
 
     *sector_size = block_size;
     *sector_count = last_lba + 1;
+    success = true;
 
-    return true;
+cleanup:
+    atapi_unlock_channel(device->channel);
+    return success;
 }
 
 void atapi_init(void) {
