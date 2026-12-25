@@ -49,8 +49,16 @@ static void atapi_end_command(ata_channel_t *channel) {
         return;
     }
 
+    uint64_t flags;
+    asm volatile("pushfq; popq %0" : "=r"(flags));
+    asm volatile("cli" ::: "memory");
+
     __atomic_store_n(&channel->irq_expected, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&channel->irq_fired, 0, __ATOMIC_RELEASE);
+
+    if (flags & (1ULL << 9)) {
+        asm volatile("sti" ::: "memory");
+    }
 }
 
 static bool atapi_register_device(ata_channel_t *channel, uint8_t drive) {
