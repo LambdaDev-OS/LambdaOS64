@@ -412,7 +412,12 @@ bool atapi_read_blocks(atapi_device_t *device,uint32_t lba, uint32_t count, void
     uint16_t packet[6];
     atapi_build_read12(packet, lba, count);
 
+    if (!atapi_lock_channel(device->channel)) {
+        return false;
+    }
+
     if (!atapi_send_packet(device->channel, device->drive, packet)) {
+        atapi_unlock_channel(device->channel);
         return false;
     }
 
@@ -434,6 +439,8 @@ bool atapi_read_blocks(atapi_device_t *device,uint32_t lba, uint32_t count, void
     if (!atapi_wait(device->channel, &status)) {
         return false;
     }
+
+    atapi_unlock_channel(device->channel);
 
     return !(status & ATA_SR_ERR) && !(status & ATA_SR_DRQ);
 }
