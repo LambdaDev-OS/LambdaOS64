@@ -6,6 +6,8 @@
 #include <ports.h>
 #include <atapi.h>
 #include <kprint.h>
+#include <tsc.h>
+#include <atomic.h>
 
 atapi_device_t atapi_cdrom = {0};
 
@@ -18,6 +20,28 @@ atapi_device_t *atapi_get_device(size_t index) {
     }
 
     return &atapi_devices[index];
+}
+
+static bool atapi_lock_channel(ata_channel_t *channel) {
+    if (!channel) {
+        return false;
+    }
+
+    uint64_t start = rdtsc();
+
+    while (__atomic_test_and_set(&channel->busy, __ATOMIC_ACQUIRE)) {
+        if (tsc_timeout(10000, start)) {
+            return false;
+        }
+
+        asm volatile("pause");
+    }
+
+    return true;;
+}
+
+static void atapi_unlock_channel(ata_channel_t *channel) {
+    __atomic_clear(&channel->busy, __ATOMIC_RELEASE);
 }
 
 static bool atapi_register_device(ata_channel_t *channel, uint8_t drive) {
