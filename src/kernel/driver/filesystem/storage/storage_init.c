@@ -177,13 +177,6 @@ void storage_init(void) {
                 continue;
             }
 
-            uint8_t irq = port_ctx->controller->irq_line;
-
-            if (irq < 3 || irq > 15) {
-                log_error("AHCI: Skipping port %u: No usable IRQ!\n", p);
-                continue;
-            }
-
             ahci_device_info_t info;
 
             if (ahci_get_device_info(p, &info) != 0 || info.sector_size != 512) {
