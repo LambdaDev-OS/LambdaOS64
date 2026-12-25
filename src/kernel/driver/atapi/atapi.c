@@ -196,6 +196,7 @@ cleanup:
     return success;
 }
 
+
 bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
     if (!channel || !atapi_lock_channel(channel)) {
         return false;
@@ -220,26 +221,27 @@ bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
     outb(io + ATA_REG_FEATURES, 0);
     outb(io + ATA_REG_SECCOUNT, 0);
     outb(io + ATA_REG_LBA_LOW, 0);
-    outb(io + ATA_REG_LBA_MID, 0x00);
+    outb(io + ATA_REG_LBA_MID, 0);
     outb(io + ATA_REG_LBA_HIGH, 0x08);
-
     outb(io + ATA_REG_COMMAND, 0xA0);
 
-    uint32_t timeout = 1000000;
+    uint64_t start = rdtsc();
 
-    while (timeout--) {
+    while (!tsc_timeout(10000, start)) {
         status = inb(io + ATA_REG_STATUS);
 
-        if (status == 0 || status == 0xFF) {
+        if (status == 0x00 || status == 0xFF || (status & ATA_SR_ERR)) {
             goto cleanup;
         }
 
         if (!(status & ATA_SR_BSY) && (status & ATA_SR_DRQ)) {
             break;
         }
+
+        asm volatile("pause");
     }
 
-    if (timeout == 0) {
+    if ((status & (ATA_SR_BSY | ATA_SR_DRQ)) != ATA_SR_DRQ) {
         goto cleanup;
     }
 
@@ -249,25 +251,22 @@ bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
         outw(io + ATA_REG_DATA, packet[i]);
     }
 
-    timeout = 1000000;
+    start = rdtsc();
 
-    while (timeout--) {
+    while (!tsc_timeout(10000, start)) {
         status = inb(io + ATA_REG_STATUS);
 
-        if (status == 0 || status == 0xFF) {
+        if (status == 0x00 || status == 0xFF) {
             goto cleanup;
         }
 
         if (!(status & ATA_SR_BSY)) {
-            break;
+            success = !(status & ATA_SR_ERR);
+            goto cleanup;
         }
-    }
 
-    if (timeout == 0) {
-        goto cleanup;
+        asm volatile("pause");
     }
-
-    success = !(status & ATA_SR_ERR);
 
 cleanup:
     atapi_unlock_channel(channel);
