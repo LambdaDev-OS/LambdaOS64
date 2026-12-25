@@ -230,8 +230,6 @@ void devfs_init(void) {
 
     tty_init();
 
-    rom_init();
-
     if (rom_disk.sector_count > 0) {
         devfs_register_block_device("sr0", &rom_disk);
 

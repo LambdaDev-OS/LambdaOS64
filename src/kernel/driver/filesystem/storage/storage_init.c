@@ -15,6 +15,7 @@
 #include <block.h>
 #include <string.h>
 #include <nvme.h>
+#include <rom.h>
 #include <heap.h>
 
 block_device_t boot_disk;
@@ -226,6 +227,7 @@ void storage_init(void) {
     if (pci_ide_found == 1) {
         ata_probe_channels();
         atapi_init();
+        rom_init();
 
         size_t drives = ata_channel_count * 2;
         ata_disk_context_t *ata_contexts = kcalloc(drives, sizeof(*ata_contexts));
