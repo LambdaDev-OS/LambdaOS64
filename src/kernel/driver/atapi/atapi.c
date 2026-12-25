@@ -275,10 +275,14 @@ cleanup:
 }
 
 static bool atapi_wait(ata_channel_t *channel, uint8_t *status_out) {
-    uint16_t io = channel->io_base;
-    uint32_t timeout = 1000000;
+    if (!channel) {
+        return false;
+    }
 
-    while (timeout--) {
+    uint16_t io = channel->io_base;
+    uint64_t start = rdtsc();
+
+    while (!tsc_timeout(10000, start)) {
         uint8_t status = inb(io + ATA_REG_STATUS);
 
         if (status == 0x00 || status == 0xFF) {
@@ -289,8 +293,11 @@ static bool atapi_wait(ata_channel_t *channel, uint8_t *status_out) {
             if (status_out) {
                 *status_out = status;
             }
+
             return true;
         }
+
+        asm volatile("pause");
     }
 
     return false;
