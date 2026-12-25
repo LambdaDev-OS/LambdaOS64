@@ -402,22 +402,35 @@ static bool atapi_send_packet(ata_channel_t *channel, uint8_t drive, const uint1
     outb(io + ATA_REG_COMMAND, 0xA0);
     atapi_delay(channel);
 
-    uint32_t timeout = 1000000;
 
-    while (timeout--) {
+    uint64_t start = rdtsc();
+
+    while (!tsc_timeout(10000, start)) {
         status = inb(io + ATA_REG_STATUS);
 
-        if (status & ATA_SR_BSY) {
-            continue;
-        } if (status & ATA_SR_ERR) {
+        if (status == 0x00 || status == 0xFF) {
             return false;
-        } if (status & ATA_SR_DRQ) {
+        }
+
+        if (status & ATA_SR_BSY) {
+            asm volatile("pause");
+            continue;
+        }
+
+        if (status & ATA_SR_ERR) {
+            return false;
+        }
+
+        if (status & ATA_SR_DRQ) {
             for (int i = 0; i < 6; i++) {
                 outw(io + ATA_REG_DATA, packet[i]);
             }
+
             atapi_delay(channel);
             return true;
         }
+
+        asm volatile("pause");
     }
 
     return false;
