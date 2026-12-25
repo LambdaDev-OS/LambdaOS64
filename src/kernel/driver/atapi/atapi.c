@@ -286,7 +286,18 @@ static bool atapi_wait(ata_channel_t *channel, uint8_t *status_out) {
     uint64_t start = rdtsc();
 
     while (!tsc_timeout(10000, start)) {
-        uint8_t status = inb(io + ATA_REG_STATUS);
+        uint8_t status;
+
+        if (channel->irq_expected && channel->irq_enabled) {
+            if (__atomic_exchange_n(&channel->irq_fired, 0, __ATOMIC_ACQUIRE)) {
+                status = channel->status;
+            } else {
+                asm volatile("pause");
+                continue;
+            }
+        } else {
+            status = inb(io + ATA_REG_STATUS);
+        }
 
         if (status == 0x00 || status == 0xFF) {
             return false;
