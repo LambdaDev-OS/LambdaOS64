@@ -21,17 +21,30 @@ atapi_device_t *atapi_get_device(size_t index) {
 }
 
 static bool atapi_register_device(ata_channel_t *channel, uint8_t drive) {
-    if (!channel || !atapi_devices ||
-        atapi_device_count >= ata_channel_count * 2) {
+    if (!channel) {
+        log_error("ATAPI: Channel is NULL!\n");
         return false;
     }
 
-    atapi_device_t *device = &atapi_devices[atapi_device_count++];
+    if (!atapi_devices) {
+        log_error("ATAPI: Device list is NULL!\n");
+        return false;
+    }
+
+    if (atapi_device_count >= ata_channel_count * 2) {
+        log_error("ATAPI: Device list full! Count: %u Capacity: %u\n", (unsigned)atapi_device_count, (unsigned)(ata_channel_count * 2));
+        return false;
+    }
+
+    atapi_device_t *device = &atapi_devices[atapi_device_count];
 
     memset(device, 0, sizeof(*device));
+
     device->channel = channel;
     device->drive = drive;
     device->present = 1;
+
+    atapi_device_count++;
 
     return true;
 }
@@ -447,6 +460,18 @@ bool atapi_read_capacity(atapi_device_t *device, uint32_t *sector_size, uint32_t
 void atapi_init(void) {
     log_kernel("Scanning for ATAPI devices...\n");
 
+    if (ata_channel_count == 0) {
+        log_error("ATAPI: No ATA channels available.\n");
+        return;
+    }
+
+    atapi_devices = kcalloc(ata_channel_count * 2, sizeof(*atapi_devices));
+
+    if (!atapi_devices) {
+        log_error("ATAPI: Device list allocation failed!\n");
+        return;
+    }
+
     for (size_t channel = 0; channel < ata_channel_count; channel++) {
         ata_channel_t *ch = ata_get_channel(channel);
 
@@ -466,9 +491,14 @@ void atapi_init(void) {
                     if (device_type == 5) {
                         log_kernel("CD-ROM drive detected!\n");
 
-                        atapi_cdrom.channel = ch;
-                        atapi_cdrom.drive = drive;
-                        atapi_cdrom.present = 1;
+                        if (!atapi_register_device(ch, drive)) {
+                            log_error("ATAPI: Could not register device on channel %zu drive %u.\n", channel, (unsigned)drive);
+                            continue;
+                        }
+
+                        if (atapi_device_count == 1) {
+                            atapi_cdrom = *atapi_get_device(0);
+                        }
 
                         if (atapi_test_unit_ready(ch, drive)) {
                             log_kernel("CD-ROM: Medium ready!\n");
