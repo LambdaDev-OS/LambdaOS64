@@ -73,7 +73,13 @@ static bool atapi_register_device(ata_channel_t *channel, uint8_t drive) {
     return true;
 }
 
+
 bool atapi_detect_device(ata_channel_t *channel, uint8_t drive) {
+    if (!channel || !atapi_lock_channel(channel)) {
+        return false;
+    }
+
+    bool detected = false;
     uint16_t io = channel->io_base;
 
     outb(io + ATA_REG_DRIVE, drive ? 0xB0 : 0xA0);
@@ -85,7 +91,7 @@ bool atapi_detect_device(ata_channel_t *channel, uint8_t drive) {
     uint8_t status = inb(io + ATA_REG_STATUS);
 
     if (status == 0x00 || status == 0xFF) {
-        return false;
+        goto cleanup;
     }
 
     outb(io + ATA_REG_SECCOUNT, 0);
@@ -101,7 +107,7 @@ bool atapi_detect_device(ata_channel_t *channel, uint8_t drive) {
         status = inb(io + ATA_REG_STATUS);
 
         if (status == 0x00 || status == 0xFF) {
-            return false;
+            goto cleanup;
         }
 
         if (!(status & ATA_SR_BSY)) {
@@ -110,7 +116,7 @@ bool atapi_detect_device(ata_channel_t *channel, uint8_t drive) {
     }
 
     if (timeout == 0) {
-        return false;
+        goto cleanup;
     }
 
     uint8_t mid = inb(io + ATA_REG_LBA_MID);
@@ -119,22 +125,14 @@ bool atapi_detect_device(ata_channel_t *channel, uint8_t drive) {
     status = inb(io + ATA_REG_STATUS);
 
     if (status == 0x00 || status == 0xFF) {
-        return false;
+        goto cleanup;
     }
 
-    // log_kernel("ATAPI probe: IO: %x MID: %x HIGH: %x STATUS: %x\n", (unsigned)io, (unsigned)mid, (unsigned)high, (unsigned)status);
+    detected = (mid == 0x14 && high == 0xEB) || (mid == 0x69 && high == 0x96);
 
-    if (mid == 0x14 && high == 0xEB) {
-        // log_kernel("ATAPI signature 14/EB: IO: %x Drive: %u\n", (unsigned)channel->io_base, (unsigned)drive);
-        return true;
-    }
-
-    if (mid == 0x69 && high == 0x96) {
-        // log_kernel("ATAPI signature 69/96: IO: %x Drive: %u\n", (unsigned)channel->io_base, (unsigned)drive);
-        return true;
-    }
-
-    return false;
+cleanup:
+    atapi_unlock_channel(channel);
+    return detected;
 }
 
 bool atapi_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t identify[256]) {
