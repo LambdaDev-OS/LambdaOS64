@@ -135,8 +135,15 @@ cleanup:
     return detected;
 }
 
+
 bool atapi_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t identify[256]) {
+    if (!channel || !identify || !atapi_lock_channel(channel)) {
+        return false;
+    }
+
+    bool success = false;
     uint16_t io = channel->io_base;
+    uint8_t status;
 
     outb(io + ATA_REG_DRIVE, drive ? 0xB0 : 0xA0);
 
@@ -144,13 +151,13 @@ bool atapi_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t ident
         inb(channel->control);
     }
 
-    uint8_t status = inb(io + ATA_REG_STATUS);
+    status = inb(io + ATA_REG_STATUS);
 
     if (status == 0x00 || status == 0xFF) {
-        return false;
+        goto cleanup;
     }
 
-    outb(io + ATA_REG_COMMAND, 0xA1);
+    outb(io + ATA_REG_COMMAND, ATA_CMD_IDENTIFY_PACKET);
 
     uint32_t timeout = 1000000;
 
@@ -158,7 +165,7 @@ bool atapi_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t ident
         status = inb(io + ATA_REG_STATUS);
 
         if (status == 0x00 || status == 0xFF) {
-            return false;
+            goto cleanup;
         }
 
         if (!(status & ATA_SR_BSY)) {
@@ -167,22 +174,26 @@ bool atapi_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t ident
     }
 
     if (timeout == 0) {
-        return false;
+        goto cleanup;
     }
 
-    if (status & 0x01) {
-        return false;
+    if (status & ATA_SR_ERR) {
+        goto cleanup;
     }
 
-    if (!(status & 0x08)) {
-        return false;
+    if (!(status & ATA_SR_DRQ)) {
+        goto cleanup;
     }
 
     for (int i = 0; i < 256; i++) {
-        identify[i] = inw(io);
+        identify[i] = inw(io + ATA_REG_DATA);
     }
 
-    return true;
+    success = true;
+
+cleanup:
+    atapi_unlock_channel(channel);
+    return success;
 }
 
 bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
