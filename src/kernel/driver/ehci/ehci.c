@@ -14,27 +14,22 @@ static int ehci_handoff(ehci_controller_t *controller) {
     uint32_t hccparams = controller->cap_regs[2];
     uint8_t eecp = (hccparams >> 8) & 0xFF;
 
-    if (eecp < 0x40) {
+    if (eecp < 0x40 || eecp > 0xFC || (eecp & 3)) {
         return 0;
     }
 
     for (uint32_t i = 0; i < 48 && eecp; i++) {
         uint32_t cap = pci_read_dword(controller->pci_device->bus, controller->pci_device->slot, controller->pci_device->func, eecp);
-
         uint8_t id = cap & 0xFF;
         uint8_t next = (cap >> 8) & 0xFF;
 
         if (id == 1) {
-            uint32_t legacy = pci_read_dword(controller->pci_device->bus, controller->pci_device->slot, controller->pci_device->func, eecp);
-
-            if (legacy & (1u << 24)) {
-                pci_write_dword(controller->pci_device->bus, controller->pci_device->slot, controller->pci_device->func, eecp, legacy | (1u << 24));
-            }
+            pci_write_dword(controller->pci_device->bus, controller->pci_device->slot, controller->pci_device->func, eecp, 1u << 24);
 
             for (volatile uint32_t wait = 0; wait < 1000000; wait++) {
-                legacy = pci_read_dword(controller->pci_device->bus, controller->pci_device->slot, controller->pci_device->func, eecp);
+                cap = pci_read_dword(controller->pci_device->bus, controller->pci_device->slot, controller->pci_device->func, eecp);
 
-                if (!(legacy & (1u << 24))) {
+                if (!(cap & (1u << 16))) {
                     return 0;
                 }
             }
@@ -47,6 +42,40 @@ static int ehci_handoff(ehci_controller_t *controller) {
         }
 
         eecp = next;
+    }
+
+    return 0;
+}
+
+static int ehci_reset(ehci_controller_t *controller) {
+    volatile uint32_t *op = controller->op_regs;
+
+    op[3] = 0;
+
+    op[0] &= ~1u;
+
+    uint32_t timeout = 1000000;
+
+    while ((op[1] & (1u << 12)) && timeout--) {
+        __asm__ volatile("pause");
+    }
+
+    if (!timeout) {
+        log_error("EHCI: Controller stop timeout!\n");
+        return -1;
+    }
+
+    op[0] |= (1u << 1);
+
+    timeout = 1000000;
+
+    while ((op[0] & (1u << 1)) && timeout--) {
+        __asm__ volatile("pause");
+    }
+
+    if (!timeout) {
+        log_error("EHCI: Controller reset timeout!\n");
+        return -1;
     }
 
     return 0;
@@ -123,6 +152,12 @@ int ehci_init(void) {
         controller->op_regs = (volatile uint32_t*)((uintptr_t)controller->cap_regs + cap_length);
 
         log_kernel("EHCI: Version: %04x Ports: %u Caplength: %u\n", hc_version, controller->port_count, cap_length);
+
+        if (ehci_handoff(controller) != 0) {
+            log_error("EHCI: BIOS ownership handoff failed!\n");
+            kfree(controller);
+            continue;
+        }
 
         if (!ehci_controllers) {
             ehci_controllers = controller;
