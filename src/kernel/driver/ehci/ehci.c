@@ -159,6 +159,12 @@ int ehci_init(void) {
             continue;
         }
 
+        if (ehci_reset(controller) != 0) {
+            log_error("EHCI: Controller reset failed!\n");
+            kfree(controller);
+            continue;
+        }
+
         if (!ehci_controllers) {
             ehci_controllers = controller;
         } else {
