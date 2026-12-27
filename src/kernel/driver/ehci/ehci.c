@@ -19,10 +19,7 @@ void ehci_process_status(ehci_controller_t *controller) {
     }
 
     volatile uint32_t *op = controller->op_regs;
-
-    uint32_t status = op[1];
-    uint32_t enabled = op[2];
-    uint32_t pending = status & enabled & 0x3F;
+    uint32_t pending = op[1] & 0x3F;
 
     if (!pending) {
         return;
@@ -30,8 +27,7 @@ void ehci_process_status(ehci_controller_t *controller) {
 
     op[1] = pending;
 
-    if (pending & (1u << 2)) {
-    }
+    __atomic_fetch_or(&controller->pending_events, pending, __ATOMIC_RELEASE);
 }
 
 static int ehci_wait_event(ehci_controller_t *controller, volatile uint32_t *event_flag) {
