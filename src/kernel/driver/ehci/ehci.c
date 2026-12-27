@@ -156,6 +156,7 @@ static int ehci_reset(ehci_controller_t *controller) {
     return 0;
 }
 
+
 int ehci_init(void) {
     ehci_controllers = NULL;
     ehci_controller_count = 0;
@@ -200,6 +201,7 @@ int ehci_init(void) {
             }
 
             if (!map_page(virt, phys, PAGE_RW | PAGE_PCD | PAGE_PWT)) {
+
                 log_error("EHCI: MMIO mapping failed!\n");
                 kfree(controller);
                 controller = NULL;
@@ -219,6 +221,7 @@ int ehci_init(void) {
         controller->port_count = controller->cap_regs[1] & 0x0F;
 
         if (cap_length < 0x10 || controller->port_count == 0 || controller->port_count > 15) {
+
             log_error("EHCI: Invalid capability registers!\n");
             kfree(controller);
             continue;
@@ -240,18 +243,33 @@ int ehci_init(void) {
             continue;
         }
 
+        controller->polling_fallback = 1;
+
         if (controller->irq_pin != 0 && controller->irq_line >= 3 && controller->irq_line <= 15) {
+
             if (register_irq_shared_handler(controller->irq_line, ehci_irq_handler, controller) == 0) {
+
                 pic_unmask_irq(controller->irq_line);
+                controller->polling_fallback = 0;
+
                 log_kernel("EHCI: IRQ %u registered!\n", controller->irq_line);
+
             } else {
                 controller->irq_line = 0;
-                log_error("EHCI: IRQ registration failed!\n");
+
+                log_error("EHCI: IRQ registration failed, using polling fallback!\n");
             }
+
         } else {
             controller->irq_line = 0;
-            log_error("EHCI: No usable PCI INTx IRQ!\n");
+
+            log_error("EHCI: No usable PCI INTx IRQ, using polling fallback!\n");
         }
+
+        controller->op_regs[1] = 0x3F;
+        controller->op_regs[2] = controller->polling_fallback ? 0 : (1u << 2);
+        controller->op_regs[16] = 1;
+        controller->op_regs[0] |= 1u;
 
         if (!ehci_controllers) {
             ehci_controllers = controller;
@@ -262,13 +280,15 @@ int ehci_init(void) {
         tail = controller;
         ehci_controller_count++;
 
-        log_kernel("EHCI: Controller initialized at %02x:%02x.%u MMIO=%llx IRQ=%u\n", pci->bus, pci->slot, pci->func, controller->mmio_base, controller->irq_line);
+        log_kernel("EHCI: Controller initialized at %02x:%02x.%u " "MMIO: %llx IRQ: %u\n", pci->bus, pci->slot, pci->func, controller->mmio_base, controller->irq_line);
     }
 
     if (!ehci_controller_count) {
         log_error("EHCI: No controller could be initialized!\n");
         return 1;
     }
+
+    log_kernel("EHCI: Initialized %u controller(s)!\n", ehci_controller_count);
 
     return 0;
 }
