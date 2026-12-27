@@ -69,6 +69,7 @@ KERNEL_C_FILES = \
 	src/kernel/driver/output/serial.c \
 	src/kernel/driver/nvme/nvme.c \
 	src/kernel/arch/x86_64/irq/irq_ahci.c \
+	src/kernel/arch/x86_64/irq/irq_ehci.c \
 	src/kernel/driver/ehci/ehci.c \
 	src/kernel/usr/entry.c
 
