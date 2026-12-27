@@ -67,6 +67,21 @@ int ehci_init(void) {
 
         controller->cap_regs = (volatile uint32_t*)(HHDM_BASE + controller->mmio_base);
 
+        uint8_t cap_length = (uint8_t)(controller->cap_regs[0] & 0xFF);
+        uint16_t hc_version = (uint16_t)(controller->cap_regs[0] >> 16);
+
+        controller->port_count = controller->cap_regs[1] & 0x0F;
+
+        if (cap_length < 0x10 || controller->port_count == 0 || controller->port_count > 15) {
+            log_error("EHCI: Invalid capability registers!\n");
+            kfree(controller);
+            continue;
+        }
+
+        controller->op_regs = (volatile uint32_t*)((uintptr_t)controller->cap_regs + cap_length);
+
+        log_kernel("EHCI: Version: %04x Ports: %u Caplength: %u\n", hc_version, controller->port_count, cap_length);
+
         if (!ehci_controllers) {
             ehci_controllers = controller;
         } else {
