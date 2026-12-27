@@ -218,86 +218,6 @@ cleanup:
     return success;
 }
 
-bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
-    if (!channel || !atapi_lock_channel(channel)) {
-        return false;
-    }
-
-    bool success = false;
-    uint16_t io = channel->io_base;
-    uint8_t status;
-
-    outb(io + ATA_REG_DRIVE, drive ? 0xB0 : 0xA0);
-
-    for (int i = 0; i < 4; i++) {
-        inb(channel->control);
-    }
-
-    status = inb(io + ATA_REG_STATUS);
-
-    if (status == 0x00 || status == 0xFF) {
-        goto cleanup;
-    }
-
-    outb(io + ATA_REG_FEATURES, 0);
-    outb(io + ATA_REG_SECCOUNT, 0);
-    outb(io + ATA_REG_LBA_LOW, 0);
-    outb(io + ATA_REG_LBA_MID, 0);
-    outb(io + ATA_REG_LBA_HIGH, 0x08);
-    
-    __atomic_store_n(&channel->irq_fired, 0, __ATOMIC_RELEASE);
-    __atomic_store_n(&channel->irq_expected, channel->irq_enabled, __ATOMIC_RELEASE);
-
-    outb(io + ATA_REG_COMMAND, 0xA0);
-
-    uint64_t start = rdtsc();
-
-    while (!tsc_timeout(10000, start)) {
-        status = inb(io + ATA_REG_STATUS);
-
-        if (status == 0x00 || status == 0xFF || (status & ATA_SR_ERR)) {
-            goto cleanup;
-        }
-
-        if (!(status & ATA_SR_BSY) && (status & ATA_SR_DRQ)) {
-            break;
-        }
-
-        asm volatile("pause");
-    }
-
-    if ((status & (ATA_SR_BSY | ATA_SR_DRQ)) != ATA_SR_DRQ) {
-        goto cleanup;
-    }
-
-    uint16_t packet[6] = {0};
-
-    for (int i = 0; i < 6; i++) {
-        outw(io + ATA_REG_DATA, packet[i]);
-    }
-
-    start = rdtsc();
-
-    while (!tsc_timeout(10000, start)) {
-        status = inb(io + ATA_REG_STATUS);
-
-        if (status == 0x00 || status == 0xFF) {
-            goto cleanup;
-        }
-
-        if (!(status & ATA_SR_BSY)) {
-            success = !(status & ATA_SR_ERR);
-            goto cleanup;
-        }
-
-        asm volatile("pause");
-    }
-
-cleanup:
-    atapi_unlock_channel(channel);
-    return success;
-}
-
 static bool atapi_wait(ata_channel_t *channel, uint8_t *status_out) {
     if (!channel) {
         return false;
@@ -350,6 +270,68 @@ check_status:
     }
 
     return false;
+}
+
+bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
+    if (!channel || !atapi_lock_channel(channel)) {
+        return false;
+    }
+
+    bool success = false;
+    uint16_t io = channel->io_base;
+    uint8_t status;
+
+    outb(io + ATA_REG_DRIVE, drive ? 0xB0 : 0xA0);
+
+    for (int i = 0; i < 4; i++) {
+        inb(channel->control);
+    }
+
+    status = inb(io + ATA_REG_STATUS);
+
+    if (status == 0x00 || status == 0xFF) {
+        goto cleanup;
+    }
+
+    outb(io + ATA_REG_FEATURES, 0);
+    outb(io + ATA_REG_SECCOUNT, 0);
+    outb(io + ATA_REG_LBA_LOW, 0);
+    outb(io + ATA_REG_LBA_MID, 0);
+    outb(io + ATA_REG_LBA_HIGH, 0x08);
+    
+    __atomic_store_n(&channel->irq_fired, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&channel->irq_expected, channel->irq_enabled, __ATOMIC_RELEASE);
+
+    outb(io + ATA_REG_COMMAND, 0xA0);
+
+    if (!atapi_wait(channel, &status)) {
+        goto cleanup;
+    }
+
+    if (status & ATA_SR_ERR) {
+        goto cleanup;
+    }
+
+    if (!(status & ATA_SR_DRQ)) {
+        goto cleanup;
+    }
+
+    uint16_t packet[6] = {0};
+
+    for (int i = 0; i < 6; i++) {
+        outw(io + ATA_REG_DATA, packet[i]);
+    }
+
+    if (!atapi_wait(channel, &status)) {
+        goto cleanup;
+    }
+
+    success = !(status & ATA_SR_ERR) && !(status & ATA_SR_DRQ);
+    goto cleanup;
+
+cleanup:
+    atapi_unlock_channel(channel);
+    return success;
 }
 
 static void atapi_build_read12(uint16_t packet[6], uint32_t lba, uint32_t count) {
