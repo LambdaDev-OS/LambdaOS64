@@ -28,6 +28,10 @@ void ehci_process_status(ehci_controller_t *controller) {
     op[1] = pending;
 
     __atomic_fetch_or(&controller->pending_events, pending, __ATOMIC_RELEASE);
+
+    if (pending & (1u << 2)) {
+        __atomic_store_n(&controller->port_changes, 1, __ATOMIC_RELEASE);
+    }
 }
 
 void ehci_check_ports(ehci_controller_t *controller) {
