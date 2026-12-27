@@ -218,7 +218,6 @@ cleanup:
     return success;
 }
 
-// Pollt, bis BSY weg ist (nur fuer die Phasen vor dem Paket)
 static bool atapi_poll(ata_channel_t *channel, uint8_t *status_out) {
     uint64_t start = rdtsc();
 
@@ -240,7 +239,6 @@ static bool atapi_poll(ata_channel_t *channel, uint8_t *status_out) {
     return false;
 }
 
-// Schlaeft bis zum Interrupt. Ohne IRQ oder bei IF=0 wird gepollt.
 static bool atapi_wait(ata_channel_t *channel, uint8_t *status_out) {
     uint64_t flags;
     asm volatile("pushfq; popq %0" : "=r"(flags));
@@ -262,6 +260,13 @@ static bool atapi_wait(ata_channel_t *channel, uint8_t *status_out) {
         if (__atomic_load_n(&channel->irq_fired, __ATOMIC_ACQUIRE) &&
             !(channel->status & ATA_SR_BSY)) {
             *status_out = channel->status;
+            ok = true;
+            break;
+        }
+
+        if (tsc_timeout(100, start) &&
+            !(inb(channel->control) & ATA_SR_BSY)) {
+            *status_out = inb(channel->io_base + ATA_REG_STATUS);
             ok = true;
             break;
         }
