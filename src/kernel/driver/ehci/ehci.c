@@ -228,6 +228,7 @@ int ehci_init(void) {
         }
 
         controller->op_regs = (volatile uint32_t*)((uintptr_t)controller->cap_regs + cap_length);
+        controller->port_regs = (uint32_t*)((uintptr_t)controller->op_regs + 0x44);
 
         log_kernel("EHCI: Version: %04x Ports: %u Caplength: %u\n", hc_version, controller->port_count, cap_length);
 
