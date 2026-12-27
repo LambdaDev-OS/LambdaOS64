@@ -1,3 +1,4 @@
+#include "bios.h"
 #include <fb.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -1053,7 +1054,8 @@ void shell_run(void) {
                 "view <files>, readram -addr <addr> -c <count>,\n" 
                 "info registers, info registers -r <reg>,\n"
                 "createfile <name> <text>, rm <file>,\n" 
-                "readfile -path <file> -c <count>, mkdir <dir>\n";
+                "readfile -path <file> -c <count>, mkdir <dir>\n"
+                "shutdown\n";
             vfs_write(tty1, h, strlen(h));
         } else if (strcmp(input, "clear") == 0) {
             tty_clear(terminal);
@@ -1106,6 +1108,8 @@ void shell_run(void) {
             if (cwd) {
                 vfs_mkdir(cwd, input + 6);
             }
+        } else if (strcmp(input, "shutdown") == 0) {
+            acpi_shutdown();
         } else if (input[0] != '\0') {
             vfs_write(tty1, "Unknown command\n", 16);
         }
