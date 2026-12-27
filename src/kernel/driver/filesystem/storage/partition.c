@@ -263,7 +263,7 @@ static bool partition_read_label(partition_device_t *part, char label[12]) {
 void partition_mark_boot(void) {
     g_boot_partition = NULL;
 
-    if (!boot_info || boot_info->magic != 0x4B545959) {
+    if (!boot_info || boot_info->magic != 0x4B545959 || boot_info->mbr_signature == 0) {
         return;
     }
 
@@ -281,11 +281,15 @@ void partition_mark_boot(void) {
 void partition_mark_root(void) {
     g_root_partition = NULL;
 
-    for (partition_device_t *part = g_partitions; part; part = part->next) {
-        if (part->filesystem == FS_FAT32) {
-            g_root_partition = part;
+    if (!g_boot_partition) {
+        log_error("No boot disk found, not mounting any root!\n");
+        return;
+    }
 
-            log_kernel("Root partition marked: %s -> %s\n", part->block.name, filesystem_get_name(part->filesystem));
+    for (partition_device_t *part = g_partitions; part; part = part->next) {
+        if (part->filesystem == FS_FAT32 && part->parent == g_boot_partition->parent) {
+            g_root_partition = part;
+            log_kernel("Root partition marked: %s\n", part->block.name);
             return;
         }
     }

@@ -134,6 +134,8 @@ iso:
 		--copy 2:build/kernel.elf \
 		--efiboot build/BOOTX64.EFI --part 2
 
+	printf '\x4c\x4f\x53\x49' | dd of=build/lambdaos.iso bs=1 seek=440 conv=notrunc
+
 
 kernel: $(KERNEL_LINK_FILES)
 	x86_64-elf-ld -m elf_x86_64 -T src/kernel/linker.ld $(KERNEL_LINK_FILES) -o build/kernel.elf
@@ -159,8 +161,10 @@ fat:
 	  sudo umount /mnt; \
 	  sudo losetup -d $$LOOP; }
 
-	sudo dd if=build/stage1.bin of=build/fat.img bs=446 count=1 conv=notrunc
-	sudo dd if=build/stage2.bin of=build/fat.img bs=512 seek=3 conv=notrunc
+	dd if=build/stage1.bin of=build/fat.img bs=446 count=1 conv=notrunc
+	dd if=build/stage2.bin of=build/fat.img bs=512 seek=3 conv=notrunc
+
+	printf '\x4c\x4f\x53\x31' | dd of=build/fat.img bs=1 seek=440 conv=notrunc
 
 config:
 	bash config.sh
