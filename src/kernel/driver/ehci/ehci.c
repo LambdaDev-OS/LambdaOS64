@@ -6,6 +6,7 @@
 #include <heap.h>
 #include <paging.h>
 #include <hhdm.h>
+#include <isr.h>
 
 ehci_controller_t *ehci_controllers = NULL;
 uint32_t ehci_controller_count = 0;
@@ -163,6 +164,19 @@ int ehci_init(void) {
             log_error("EHCI: Controller reset failed!\n");
             kfree(controller);
             continue;
+        }
+
+        if (controller->irq_pin != 0 && controller->irq_line >= 3 && controller->irq_line <= 15) {
+            if (register_irq_shared_handler(controller->irq_line, ehci_irq_handler, controller) == 0) {
+                pic_unmask_irq(controller->irq_line);
+                log_kernel("EHCI: IRQ %u registered!\n", controller->irq_line);
+            } else {
+                controller->irq_line = 0;
+                log_error("EHCI: IRQ registration failed!\n");
+            }
+        } else {
+            controller->irq_line = 0;
+            log_error("EHCI: No usable PCI INTx IRQ!\n");
         }
 
         if (!ehci_controllers) {
