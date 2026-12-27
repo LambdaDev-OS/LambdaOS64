@@ -7,6 +7,8 @@
 #include <paging.h>
 #include <hhdm.h>
 #include <isr.h>
+#include <stdbool.h>
+#include <tsc.h>
 
 ehci_controller_t *ehci_controllers = NULL;
 uint32_t ehci_controller_count = 0;
@@ -30,6 +32,52 @@ void ehci_process_status(ehci_controller_t *controller) {
 
     if (pending & (1u << 2)) {
     }
+}
+
+static int ehci_wait_event(ehci_controller_t *controller, volatile uint32_t *event_flag) {
+    if (!controller || !event_flag) {
+        return -1;
+    }
+
+    uint64_t flags;
+    asm volatile("pushfq; popq %0" : "=r"(flags));
+
+    if (!(flags & (1ULL << 9))) {
+        return -1;
+    }
+
+    bool irq_available = controller->irq_line >= 3 && controller->irq_line <= 15 && !controller->polling_fallback;
+
+    uint64_t start = rdtsc();
+
+    for (;;) {
+        asm volatile("cli" ::: "memory");
+
+        ehci_process_status(controller);
+
+        if (__atomic_load_n(event_flag, __ATOMIC_ACQUIRE)) {
+            break;
+        }
+
+        if (tsc_timeout(10000, start)) {
+            break;
+        }
+
+        if (irq_available) {
+            asm volatile("sti; hlt" ::: "memory");
+        } else {
+            asm volatile("sti" ::: "memory");
+            asm volatile("pause");
+        }
+    }
+
+    asm volatile("cli" ::: "memory");
+
+    int result = __atomic_load_n(event_flag, __ATOMIC_ACQUIRE) ? 0 : -1;
+
+    asm volatile("sti" ::: "memory");
+
+    return result;
 }
 
 void ehci_poll_controllers(void) {
