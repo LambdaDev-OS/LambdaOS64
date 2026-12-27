@@ -230,14 +230,6 @@ void devfs_init(void) {
 
     tty_init();
 
-    if (rom_disk.sector_count > 0) {
-        devfs_register_block_device("sr0", &rom_disk);
-
-        int found = partition_scan(&rom_disk, "sr0");
-
-        log_kernel("ROM: Found %d partitions!\n", found);
-    }
-
     for (block_device_t *disk = block_device_get_list(); disk; disk = disk->next) {
         if (!devfs_register_block_device(disk->name, disk)) {
             log_error("DevFS: Failed to register %s!\n", disk->name);

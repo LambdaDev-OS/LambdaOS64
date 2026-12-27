@@ -107,7 +107,7 @@ bool atapi_detect_device(ata_channel_t *channel, uint8_t drive) {
 
     uint8_t status = inb(io + ATA_REG_STATUS);
 
-    if (status == 0x00 || status == 0xFF) {
+    if (status == 0xFF) {
         goto cleanup;
     }
 
@@ -124,7 +124,7 @@ bool atapi_detect_device(ata_channel_t *channel, uint8_t drive) {
     while (!tsc_timeout(10000, start)) {
         status = inb(io + ATA_REG_STATUS);
 
-        if (status == 0x00 || status == 0xFF) {
+        if (status == 0xFF) {
             goto cleanup;
         }
 
@@ -142,13 +142,13 @@ bool atapi_detect_device(ata_channel_t *channel, uint8_t drive) {
     uint8_t mid = inb(io + ATA_REG_LBA_MID);
     uint8_t high = inb(io + ATA_REG_LBA_HIGH);
 
-    status = inb(io + ATA_REG_STATUS);
-
-    if (status == 0x00 || status == 0xFF) {
-        goto cleanup;
-    }
-
     detected = (mid == 0x14 && high == 0xEB) || (mid == 0x69 && high == 0x96);
+
+    if (inb(io + ATA_REG_STATUS) & ATA_SR_DRQ) {
+        for (int i = 0; i < 256; i++) {
+            (void)inw(io + ATA_REG_DATA);
+        }
+    }
 
 cleanup:
     atapi_unlock_channel(channel);
@@ -173,7 +173,7 @@ bool atapi_identify_device(ata_channel_t *channel, uint8_t drive, uint16_t ident
 
     status = inb(io + ATA_REG_STATUS);
 
-    if (status == 0x00 || status == 0xFF) {
+    if (status == 0xFF) {
         goto cleanup;
     }
 
@@ -218,51 +218,19 @@ cleanup:
     return success;
 }
 
-static bool atapi_wait(ata_channel_t *channel, uint8_t *status_out) {
-    if (!channel) {
-        return false;
-    }
-
-    uint16_t io = channel->io_base;
+// Pollt, bis BSY weg ist (nur fuer die Phasen vor dem Paket)
+static bool atapi_poll(ata_channel_t *channel, uint8_t *status_out) {
     uint64_t start = rdtsc();
 
-    bool use_irq = channel->irq_enabled != 0 && __atomic_load_n(&channel->irq_expected, __ATOMIC_ACQUIRE) != 0;
-
     while (!tsc_timeout(10000, start)) {
-        uint8_t status;
+        uint8_t status = inb(channel->io_base + ATA_REG_STATUS);
 
-        if (use_irq) {
-            if (__atomic_exchange_n(&channel->irq_fired, 0, __ATOMIC_ACQUIRE)) {
-                status = channel->status;
-            } else {
-                uint64_t irq_start = rdtsc();
-
-                while (!tsc_timeout(2, irq_start)) {
-                    if (__atomic_exchange_n(&channel->irq_fired, 0, __ATOMIC_ACQUIRE)) {
-                        status = channel->status;
-                        goto check_status;
-                    }
-
-                    asm volatile("pause");
-                }
-
-                use_irq = false;
-                continue;
-            }
-        } else {
-            status = inb(io + ATA_REG_STATUS);
-        }
-
-check_status:
         if (status == 0x00 || status == 0xFF) {
             return false;
         }
 
         if (!(status & ATA_SR_BSY)) {
-            if (status_out) {
-                *status_out = status;
-            }
-
+            *status_out = status;
             return true;
         }
 
@@ -270,6 +238,50 @@ check_status:
     }
 
     return false;
+}
+
+// Schlaeft bis zum Interrupt. Ohne IRQ oder bei IF=0 wird gepollt.
+static bool atapi_wait(ata_channel_t *channel, uint8_t *status_out) {
+    uint64_t flags;
+    asm volatile("pushfq; popq %0" : "=r"(flags));
+
+    if (!(flags & (1ULL << 9)) || !channel->irq_enabled) {
+        for (int i = 0; i < 4; i++) {
+            inb(channel->control);
+        }
+
+        return atapi_poll(channel, status_out);
+    }
+
+    uint64_t start = rdtsc();
+    bool ok = false;
+
+    for (;;) {
+        asm volatile("cli");
+
+        if (__atomic_load_n(&channel->irq_fired, __ATOMIC_ACQUIRE) &&
+            !(channel->status & ATA_SR_BSY)) {
+            *status_out = channel->status;
+            ok = true;
+            break;
+        }
+
+        if (tsc_timeout(10000, start)) {
+            break;
+        }
+
+        asm volatile("sti; hlt");
+    }
+
+    asm volatile("sti");
+
+    return ok;
+}
+
+// Vor jeder Aktion, die den naechsten Interrupt ausloest
+static void atapi_arm(ata_channel_t *channel) {
+    __atomic_store_n(&channel->irq_fired, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&channel->irq_expected, channel->irq_enabled, __ATOMIC_RELEASE);
 }
 
 bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
@@ -299,12 +311,13 @@ bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
     outb(io + ATA_REG_LBA_MID, 0);
     outb(io + ATA_REG_LBA_HIGH, 0x08);
     
-    __atomic_store_n(&channel->irq_fired, 0, __ATOMIC_RELEASE);
-    __atomic_store_n(&channel->irq_expected, channel->irq_enabled, __ATOMIC_RELEASE);
-
     outb(io + ATA_REG_COMMAND, 0xA0);
 
-    if (!atapi_wait(channel, &status)) {
+    for (int i = 0; i < 4; i++) {
+        inb(channel->control);
+    }
+
+    if (!atapi_poll(channel, &status)) {
         goto cleanup;
     }
 
@@ -317,6 +330,8 @@ bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
     }
 
     uint16_t packet[6] = {0};
+
+    atapi_arm(channel);
 
     for (int i = 0; i < 6; i++) {
         outw(io + ATA_REG_DATA, packet[i]);
@@ -397,6 +412,8 @@ static bool atapi_read_data_phase(ata_channel_t *channel, uint8_t *buffer, uint3
 
     uint16_t io = channel->io_base;
 
+    atapi_arm(channel);
+
     for (uint32_t i = 0; i < byte_count; i += 2) {
         uint16_t word = inw(io + ATA_REG_DATA);
 
@@ -424,38 +441,27 @@ static bool atapi_send_packet(ata_channel_t *channel, uint8_t drive, const uint1
     outb(io + ATA_REG_DRIVE, drive ? 0xB0 : 0xA0);
     atapi_delay(channel);
 
-    if (!atapi_wait(channel, &status)) {
+    if (!atapi_poll(channel, &status)) {
         return false;
     }
 
     outb(io + ATA_REG_FEATURES, 0);
     outb(io + ATA_REG_LBA_MID, 0x00);
-    outb(io + ATA_REG_LBA_HIGH, 0x08);
-
-    __atomic_store_n(&channel->irq_fired, 0, __ATOMIC_RELEASE);
-    __atomic_store_n(&channel->irq_expected, channel->irq_enabled, __ATOMIC_RELEASE);
-
+    outb(io + ATA_REG_LBA_HIGH, 0x08);      // max. 2048 Byte pro Phase
     outb(io + ATA_REG_COMMAND, 0xA0);
     atapi_delay(channel);
 
-
-    if (!atapi_wait(channel, &status)) {
+    if (!atapi_poll(channel, &status) ||
+        (status & ATA_SR_ERR) || !(status & ATA_SR_DRQ)) {
         return false;
     }
 
-    if (status & ATA_SR_ERR) {
-        return false;
-    }
-
-    if (!(status & ATA_SR_DRQ)) {
-        return false;
-    }
+    atapi_arm(channel);
 
     for (int i = 0; i < 6; i++) {
         outw(io + ATA_REG_DATA, packet[i]);
     }
 
-    atapi_delay(channel);
     return true;
 }
 

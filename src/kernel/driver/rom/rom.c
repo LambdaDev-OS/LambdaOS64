@@ -5,9 +5,7 @@
 #include <string.h>
 #include <kprint.h>
 #include <heap.h>
-
-extern block_device_t rom_disk;
-
+#include <block.h>
 
 static int rom_block_read(void *ctx, uint64_t lba, uint32_t count, void *buffer) {
     atapi_device_t *device = (atapi_device_t *)ctx;
@@ -57,26 +55,43 @@ static int rom_block_read(void *ctx, uint64_t lba, uint32_t count, void *buffer)
 }
 
 void rom_init(void) {
-    if (!atapi_cdrom.present) {
-        return;
+    for (size_t i = 0; i < atapi_device_count; i++) {
+        atapi_device_t *device = atapi_get_device(i);
+        uint32_t sector_size = 0;
+        uint32_t sector_count = 0;
+        bool ok = false;
+
+        for (int attempt = 0; attempt < 3 && !ok; attempt++) {
+            ok = atapi_read_capacity(device, &sector_size, &sector_count);
+        }
+
+        if (!ok) {
+            log_kernel("ROM: No medium in drive %u.\n", (unsigned)i);
+            continue;
+        }
+
+        block_device_t *disk = kcalloc(1, sizeof(*disk));
+        char *name = kmalloc(16);
+
+        if (!disk || !name) {
+            kfree(disk);
+            kfree(name);
+            return;
+        }
+
+        snprintf(name, 16, "sr%u", (unsigned)i);
+
+        disk->name = name;
+        disk->sector_size = 512;
+        disk->sector_count = (uint64_t)sector_count * 4;
+        disk->read = rom_block_read;
+        disk->write = NULL;
+        disk->ctx = device;
+
+        if (block_device_register(disk) != 0) {
+            log_error("ROM: Could not register %s\n", name);
+            kfree(name);
+            kfree(disk);
+        }
     }
-
-    uint32_t sector_size = 0;
-    uint32_t sector_count = 0;
-
-    if (!atapi_read_capacity(&atapi_cdrom, &sector_size, &sector_count)) {
-        log_kernel("ROM: Could not read CD-ROM capacity.\n");
-        return;
-    }
-
-    memset(&rom_disk, 0, sizeof(rom_disk));
-
-    rom_disk.name = "sr0";
-    rom_disk.sector_size = 512;
-    rom_disk.sector_count = (uint64_t)sector_count * 4;
-    rom_disk.read = rom_block_read;
-    rom_disk.write = NULL;
-    rom_disk.ctx = &atapi_cdrom;
-
-    log_kernel("ROM: Sector size: 2048 bytes\n");
 }
