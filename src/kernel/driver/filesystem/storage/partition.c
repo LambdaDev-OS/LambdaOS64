@@ -86,12 +86,120 @@ static filesystem_type_t partition_detect_type(uint8_t type) {
     }
 }
 
-int partition_scan(block_device_t *device, const char *device_name) {
-    if (!device || !device->read || !device_name) {
+static uint64_t read_le(const uint8_t *p, int bytes) {
+    uint64_t value = 0;
+
+    for (int i = bytes - 1; i >= 0; i--) {
+        value = (value << 8) | p[i];
+    }
+
+    return value;
+}
+
+static int partition_add(block_device_t *device, const char *device_name, uint64_t start, uint64_t count, uint32_t number, uint8_t type, bool bootable, uint32_t disk_signature) {
+    if (count == 0 || start >= device->sector_count || count > device->sector_count - start) {
+        log_error("Invalid partition %u\n", number);
+        return 0;
+    }
+
+    partition_device_t *part = kmalloc(sizeof(*part));
+
+    if (!part) {
+        return 0;
+    }
+
+    memset(part, 0, sizeof(*part));
+
+    part->parent = device;
+    part->start_lba = start;
+    part->sector_count = count;
+    part->disk_signature = disk_signature;
+    part->partition_type = type;
+    part->partition_number = number;
+    part->bootable = bootable;
+
+    part->block.sector_size = device->sector_size;
+    part->block.sector_count = count;
+    part->block.read = partition_read;
+    part->block.write = partition_write;
+    part->block.ctx = part;
+
+    char name[32];
+    partition_make_name(name, sizeof(name), device_name, number);
+    part->block.name = strdup(name);
+
+    if (!part->block.name) {
+        kfree(part);
+        return 0;
+    }
+
+    part->filesystem = filesystem_detect(part);
+
+    if (part->filesystem == FS_UNKNOWN) {
+        part->filesystem = partition_detect_type(type);
+    }
+
+    if (!devfs_register_block_device(name, &part->block)) {
+        log_error("Failed to register %s\n", name);
+        kfree((void *)part->block.name);
+        kfree(part);
+        return 0;
+    }
+
+    part->next = g_partitions;
+    g_partitions = part;
+
+    return 1;
+}
+
+static int partition_scan_gpt(block_device_t *device, const char *device_name, uint32_t disk_signature) {
+    uint8_t sector[512];
+
+    if (device->read(device->ctx, 1, 1, sector) != 0 || memcmp(sector, "EFI PART", 8) != 0) {
+        log_error("Invalid GPT on %s\n", device_name);
         return -1;
     }
 
-    if (device->sector_size != 512) {
+    uint64_t table_lba = read_le(&sector[72], 8);
+    uint32_t entries = (uint32_t)read_le(&sector[80], 4);
+    uint32_t entry_size = (uint32_t)read_le(&sector[84], 4);
+
+    if (entry_size < 128 || entry_size > 512 || 512 % entry_size != 0 || entries > 255) {
+        log_error("Unsupported GPT on %s\n", device_name);
+        return -1;
+    }
+
+    static const uint8_t unused[16] = {0};
+    uint32_t per_sector = 512 / entry_size;
+    int registered = 0;
+
+    for (uint32_t i = 0; i < entries; i++) {
+        if (i % per_sector == 0 &&
+            device->read(device->ctx, table_lba + i / per_sector, 1, sector) != 0) {
+            break;
+        }
+
+        uint8_t *entry = sector + (i % per_sector) * entry_size;
+
+        if (memcmp(entry, unused, 16) == 0) {
+            continue;
+        }
+
+        uint64_t first = read_le(&entry[32], 8);
+        uint64_t last = read_le(&entry[40], 8);
+
+        if (last < first) {
+            continue;
+        }
+
+        registered += partition_add(device, device_name, first, last - first + 1, i + 1, 0, false, disk_signature);
+    }
+
+    return registered;
+}
+
+int partition_scan(block_device_t *device, const char *device_name) {
+    if (!device || !device->read || !device_name || device->sector_size != 512) {
         return -1;
     }
 
@@ -113,6 +221,12 @@ int partition_scan(block_device_t *device, const char *device_name) {
 
     log_kernel("Scanning %s\n", device_name);
 
+    for (int i = 0; i < MBR_PARTITION_COUNT; i++) {
+        if (mbr->partitions[i].type == 0xEE) {
+            return partition_scan_gpt(device, device_name, disk_signature);
+        }
+    }
+
     int registered = 0;
 
     for (int i = 0; i < MBR_PARTITION_COUNT; i++) {
@@ -122,65 +236,7 @@ int partition_scan(block_device_t *device, const char *device_name) {
             continue;
         }
 
-        uint64_t start = entry->start_lba;
-        uint64_t count = entry->sector_count;
-        uint64_t end = start + count;
-
-        if (start >= device->sector_count || count > device->sector_count - start) {
-            log_error("Invalid partition %d\n", i + 1);
-            continue;
-        }
-
-        partition_device_t *part = kmalloc(sizeof(partition_device_t));
-
-        if (!part) {
-            continue;
-        }
-
-        memset(part, 0, sizeof(partition_device_t));
-
-        part->parent = device;
-        part->start_lba = start;
-        part->sector_count = count;
-        part->disk_signature = disk_signature;
-        part->next = NULL;
-        part->partition_type = entry->type;
-        part->partition_number = i + 1;
-        part->bootable = entry->bootable == 0x80;
-
-        part->filesystem = partition_detect_type(entry->type);
-
-        part->block.name = NULL;
-        part->block.sector_size = device->sector_size;
-        part->block.sector_count = count;
-
-        part->block.read = partition_read;
-        part->block.write = partition_write;
-        part->block.ctx = part;
-
-        char name[32];
-
-        partition_make_name(name, sizeof(name), device_name, i + 1);
-
-        part->block.name = strdup(name);
-
-        if (!part->block.name) {
-            kfree(part);
-            continue;
-        }
-
-        if (!devfs_register_block_device(name, &part->block)) {
-            log_error("Failed to register %s\n", name);
-
-            kfree((void *)part->block.name);
-            kfree(part);
-            continue;
-        }
-
-        part->next = g_partitions;
-        g_partitions = part;
-
-        registered++;
+        registered += partition_add(device, device_name, entry->start_lba, entry->sector_count, i + 1, entry->type, entry->bootable == 0x80, disk_signature);
     }
 
     return registered;
