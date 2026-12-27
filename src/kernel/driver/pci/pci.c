@@ -40,13 +40,16 @@ uint8_t pci_ide_func = 0;
 
 pci_ide_controller_t *pci_ide_controllers = NULL;
 pci_ahci_controller_t *pci_ahci_controllers = NULL;
+pci_ehci_controller_t *pci_ehci_controllers = NULL;
 
 uint32_t pci_nvme_controller_count = 0;
 uint32_t pci_ide_controller_count = 0;
 uint32_t pci_ahci_controller_count = 0;
+uint32_t pci_ehci_controller_count = 0;
 
 static pci_ide_controller_t *pci_ide_controllers_tail = NULL;
 static pci_ahci_controller_t *pci_ahci_controllers_tail = NULL;
+static pci_ehci_controller_t *pci_ehci_controllers_tail = NULL;
 
 static void pci_ide_clear_controllers(void) {
     pci_ide_controller_t *current = pci_ide_controllers;
