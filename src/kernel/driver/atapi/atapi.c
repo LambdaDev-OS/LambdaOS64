@@ -330,6 +330,7 @@ bool atapi_test_unit_ready(ata_channel_t *channel, uint8_t drive) {
     goto cleanup;
 
 cleanup:
+    atapi_end_command(channel);
     atapi_unlock_channel(channel);
     return success;
 }
