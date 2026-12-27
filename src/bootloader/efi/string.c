@@ -36,8 +36,9 @@ int strcmp(const char *a, const char *b) {
 
 int strncmp(const char *a, const char *b, int n) {
     while (n-- > 0) {
-        if (*a != *b || *a == 0 || *b == 0)
+        if (*a != *b || *a == 0 || *b == 0) {
             return *(const unsigned char*)a - *(const unsigned char*)b;
+        }
         a++;
         b++;
     }
@@ -58,7 +59,7 @@ char* strcpy(char* dest, const char* src) {
 
 char* strcat(char* dest, const char* src) {
     char* d = dest;
-    while (*d) d++;        // ans Ende gehen
+    while (*d) d++;
     while ((*d++ = *src++));
     return dest;
 }
@@ -88,14 +89,15 @@ char* strtok(char* str, const char* delimiters) {
         const char* d = delimiters;
 
         while (*d) {
-            if (*next == *d)
+            if (*next == *d) {
                 break;
+            }
             d++;
         }
 
-        if (*d == '\0')
+        if (*d == '\0') {
             break;
-
+        }
         next++;
     }
 
@@ -110,8 +112,9 @@ char* strtok(char* str, const char* delimiters) {
         const char* d = delimiters;
 
         while (*d) {
-            if (*next == *d)
+            if (*next == *d) {
                 break;
+            }
             d++;
         }
 

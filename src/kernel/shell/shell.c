@@ -1007,41 +1007,6 @@ static void shell_print_padded(vfs_node_t *tty, const char *left, size_t width, 
     shell_print(tty, "\n");
 }
 
-static void shell_os(vfs_node_t *tty) {
-    const char *logo[] = {
-    BLUE "        @@@@@\n"       WHITE
-        BLUE "           @@@\n"      WHITE
-        BLUE "           @@@@\n"     WHITE
-        BLUE "          @@@@@@\n"    WHITE
-        BLUE "         @@@@@@@\n"    WHITE
-        BLUE "        @@@@  @@@\n"   WHITE
-        BLUE "       @@@     @@@\n"  WHITE
-        BLUE "      @@@       @@@\n" WHITE
-        BLUE "     @@@        @@\n"  WHITE
-    };
-
-    const char *info[] = {
-        "LambdaOS64 System Information",
-        "------------------------------",
-        "",
-        "CPU: QEMU Virtual CPU",
-        "Vendor: AuthenticAMD",
-        "",
-        "Uptime: 1.79 seconds",
-        "",
-        "Memory: 510976 kB",
-        "Free: 0 kB",
-    };
-
-    shell_print(tty, "\n");
-
-    for (size_t i = 0; i < 10; i++) {
-        shell_print_padded(tty, logo[i], 20, info[i]);
-    }
-
-    shell_print(tty, "\n");
-}
-
 void shell_run(void) {
     // while (1) {}
     kclear_screen();
@@ -1084,11 +1049,11 @@ void shell_run(void) {
         }
 
         if (strcmp(input, "help") == 0) {
-            const char *h = "Commands: help, clear, echo, ls, cd <dir>\n"
-                "view <files>, readram -addr <addr> -c <count>\n" 
-                "info registers, info registers -r <reg>\n"
-                "createfile <name> <text>, rm <file>\n" 
-                "readfile -path <file> -c <count> mkdir <dir>\n";
+            const char *h = "Commands: help, clear, echo, ls, cd <dir>,\n"
+                "view <files>, readram -addr <addr> -c <count>,\n" 
+                "info registers, info registers -r <reg>,\n"
+                "createfile <name> <text>, rm <file>,\n" 
+                "readfile -path <file> -c <count>, mkdir <dir>\n";
             vfs_write(tty1, h, strlen(h));
         } else if (strcmp(input, "clear") == 0) {
             tty_clear(terminal);
@@ -1141,11 +1106,7 @@ void shell_run(void) {
             if (cwd) {
                 vfs_mkdir(cwd, input + 6);
             }
-        } else if (strcmp(input, "os") == 0) {
-            shell_os(tty1);
-        }
-        
-        else if (input[0] != '\0') {
+        } else if (input[0] != '\0') {
             vfs_write(tty1, "Unknown command\n", 16);
         }
     }
