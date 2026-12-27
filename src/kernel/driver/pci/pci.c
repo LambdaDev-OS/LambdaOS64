@@ -259,6 +259,13 @@ void pci_scan_function(uint8_t bus, uint8_t slot, uint8_t func) {
         }
     }
 
+    // EHCI (USB 2.0)
+    if (class_code == 0x0C && subclass == 0x03 && prog_if == 0x20) {
+        uint16_t device = pci_read_word(bus, slot, func, 0x02);
+
+        pci_ehci_add_controller(bus, slot, func, vendor, device, prog_if, subclass);
+    }
+
     // NVMe
     if (class_code == 0x01 && subclass == 0x08 && prog_if == 0x02) {
         if (!pci_nvme_found) {
