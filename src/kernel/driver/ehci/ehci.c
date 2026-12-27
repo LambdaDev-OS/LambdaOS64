@@ -32,6 +32,15 @@ void ehci_process_status(ehci_controller_t *controller) {
     }
 }
 
+void ehci_poll_controllers(void) {
+    for (ehci_controller_t *controller = ehci_controllers; controller; controller = controller->next) {
+
+        if (controller->polling_fallback) {
+            ehci_process_status(controller);
+        }
+    }
+}
+
 static int ehci_handoff(ehci_controller_t *controller) {
     uint32_t hccparams = controller->cap_regs[2];
     uint8_t eecp = (hccparams >> 8) & 0xFF;
