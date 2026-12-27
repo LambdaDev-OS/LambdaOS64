@@ -14,6 +14,7 @@ typedef struct ehci_controller {
 
     uint8_t irq_line;
     uint8_t irq_pin;
+    uint8_t polling_fallback;
 
     uint32_t port_count;
 
