@@ -10,6 +10,48 @@
 ehci_controller_t *ehci_controllers = NULL;
 uint32_t ehci_controller_count = 0;
 
+static int ehci_handoff(ehci_controller_t *controller) {
+    uint32_t hccparams = controller->cap_regs[2];
+    uint8_t eecp = (hccparams >> 8) & 0xFF;
+
+    if (eecp < 0x40) {
+        return 0;
+    }
+
+    for (uint32_t i = 0; i < 48 && eecp; i++) {
+        uint32_t cap = pci_read_dword(controller->pci_device->bus, controller->pci_device->slot, controller->pci_device->func, eecp);
+
+        uint8_t id = cap & 0xFF;
+        uint8_t next = (cap >> 8) & 0xFF;
+
+        if (id == 1) {
+            uint32_t legacy = pci_read_dword(controller->pci_device->bus, controller->pci_device->slot, controller->pci_device->func, eecp);
+
+            if (legacy & (1u << 24)) {
+                pci_write_dword(controller->pci_device->bus, controller->pci_device->slot, controller->pci_device->func, eecp, legacy | (1u << 24));
+            }
+
+            for (volatile uint32_t wait = 0; wait < 1000000; wait++) {
+                legacy = pci_read_dword(controller->pci_device->bus, controller->pci_device->slot, controller->pci_device->func, eecp);
+
+                if (!(legacy & (1u << 24))) {
+                    return 0;
+                }
+            }
+
+            return -1;
+        }
+
+        if (!next) {
+            break;
+        }
+
+        eecp = next;
+    }
+
+    return 0;
+}
+
 int ehci_init(void) {
     ehci_controllers = NULL;
     ehci_controller_count = 0;
