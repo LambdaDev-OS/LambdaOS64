@@ -17,6 +17,7 @@
 #include <nvme.h>
 #include <rom.h>
 #include <heap.h>
+#include <ehci.h>
 
 block_device_t boot_disk;
 block_device_t rom_disk;
