@@ -375,7 +375,13 @@ void pci_scan(void) {
         }
     }
 
+    /*
+    for (pci_ehci_controller_t *ehci = pci_ehci_controllers;ehci; ehci = ehci->next) {
+        log_kernel("PCI: EHCI found at %02x:%02x.%u (vendor=%04x device=%04x)\n", ehci->bus, ehci->slot, ehci->func, ehci->vendor_id, ehci->device_id);
+    }
+
     log_kernel("PCI: IDE controller scan completed!\n");
+    */
 }
 
 void pci_enable_msi(uint8_t bus, uint8_t slot, uint8_t func, uint8_t vector) {
