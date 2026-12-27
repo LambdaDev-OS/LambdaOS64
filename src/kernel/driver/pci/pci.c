@@ -182,6 +182,47 @@ static void pci_ahci_add_controller(uint8_t bus, uint8_t slot, uint8_t func, uin
     pci_ahci_controller_count++;
 }
 
+static void pci_ehci_clear_controllers(void) {
+    pci_ehci_controller_t *current = pci_ehci_controllers;
+
+    while (current) {
+        pci_ehci_controller_t *next = current->next;
+        kfree(current);
+        current = next;
+    }
+
+    pci_ehci_controllers = NULL;
+    pci_ehci_controllers_tail = NULL;
+    pci_ehci_controller_count = 0;
+}
+
+static void pci_ehci_add_controller(uint8_t bus, uint8_t slot, uint8_t func, uint16_t vendor, uint16_t device, uint8_t prog_if, uint8_t subclass) {
+    pci_ehci_controller_t *controller = kmalloc(sizeof(pci_ehci_controller_t));
+
+    if (!controller) {
+        log_error("PCI: Failed to allocate EHCI controller entry!\n");
+        return;
+    }
+
+    controller->bus = bus;
+    controller->slot = slot;
+    controller->func = func;
+    controller->vendor_id = vendor;
+    controller->device_id = device;
+    controller->prog_if = prog_if;
+    controller->subclass = subclass;
+    controller->next = NULL;
+
+    if (!pci_ehci_controllers) {
+        pci_ehci_controllers = controller;
+    } else {
+        pci_ehci_controllers_tail->next = controller;
+    }
+
+    pci_ehci_controllers_tail = controller;
+    pci_ehci_controller_count++;
+}
+
 void pci_scan_function(uint8_t bus, uint8_t slot, uint8_t func) {
     uint16_t vendor = pci_read_word(bus, slot, func, 0x00);
 
