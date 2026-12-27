@@ -357,6 +357,7 @@ void pci_scan_bus(uint8_t bus) {
 void pci_scan(void) {
     pci_ide_clear_controllers();
     pci_ahci_clear_controllers();
+    pci_ehci_clear_controllers();
 
     pci_ide_found = 0;
     pci_ahci_found = 0;
