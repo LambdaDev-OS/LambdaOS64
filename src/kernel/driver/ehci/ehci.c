@@ -11,6 +11,27 @@
 ehci_controller_t *ehci_controllers = NULL;
 uint32_t ehci_controller_count = 0;
 
+void ehci_process_status(ehci_controller_t *controller) {
+    if (!controller || !controller->op_regs) {
+        return;
+    }
+
+    volatile uint32_t *op = controller->op_regs;
+
+    uint32_t status = op[1];
+    uint32_t enabled = op[2];
+    uint32_t pending = status & enabled & 0x3F;
+
+    if (!pending) {
+        return;
+    }
+
+    op[1] = pending;
+
+    if (pending & (1u << 2)) {
+    }
+}
+
 static int ehci_handoff(ehci_controller_t *controller) {
     uint32_t hccparams = controller->cap_regs[2];
     uint8_t eecp = (hccparams >> 8) & 0xFF;

@@ -27,5 +27,6 @@ extern uint32_t ehci_controller_count;
 int ehci_init(void);
 
 void ehci_irq_handler(uint8_t irq, void *context);
+void ehci_process_status(ehci_controller_t *controller);
 
 #endif
