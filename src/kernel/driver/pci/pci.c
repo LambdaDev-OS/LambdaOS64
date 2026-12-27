@@ -38,7 +38,6 @@ uint8_t pci_ide_bus = 0;
 uint8_t pci_ide_slot = 0;
 uint8_t pci_ide_func = 0;
 
-pci_nvme_controller_t pci_nvme_controllers[PCI_MAX_NVME_CONTROLLERS];
 pci_ide_controller_t *pci_ide_controllers = NULL;
 pci_ahci_controller_t *pci_ahci_controllers = NULL;
 

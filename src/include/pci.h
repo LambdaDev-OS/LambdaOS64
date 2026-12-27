@@ -42,10 +42,24 @@ typedef struct pci_ahci_controller {
     struct pci_ahci_controller *next;
 } pci_ahci_controller_t;
 
+typedef struct pci_ehci_controller {
+    uint8_t bus;
+    uint8_t slot;
+    uint8_t func;
+
+    uint16_t vendor_id;
+    uint16_t device_id;
+
+    uint8_t prog_if;
+    uint8_t subclass;
+
+    struct pci_ehci_controller *next;
+} pci_ehci_controller_t;
+
 extern pci_ide_controller_t *pci_ide_controllers;
 extern uint32_t pci_ide_controller_count;
-
-extern pci_nvme_controller_t pci_nvme_controllers[PCI_MAX_NVME_CONTROLLERS];
+extern pci_ehci_controller_t *pci_ehci_controllers;
+extern uint32_t pci_ehci_controller_count;
 
 uint8_t pci_read_byte(uint8_t bus, uint8_t slot, uint8_t func, uint8_t offset);
 uint8_t pci_header_type(void);
