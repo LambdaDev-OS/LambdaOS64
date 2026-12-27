@@ -30,6 +30,20 @@ void ehci_process_status(ehci_controller_t *controller) {
     __atomic_fetch_or(&controller->pending_events, pending, __ATOMIC_RELEASE);
 }
 
+void ehci_check_ports(ehci_controller_t *controller) {
+    if (!controller || !controller->port_regs) {
+        return;
+    }
+
+    for (uint32_t i = 0; i < controller->port_count; i++) {
+        uint32_t status = controller->port_regs[i];
+
+        if (status & (1u << 1)) {
+            log_kernel("EHCI: Device connected on port %u\n", i + 1);
+        }
+    }
+}
+
 static int ehci_wait_event(ehci_controller_t *controller, volatile uint32_t *event_flag) {
     if (!controller || !event_flag) {
         return -1;
