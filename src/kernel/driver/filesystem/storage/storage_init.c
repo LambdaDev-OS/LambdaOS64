@@ -154,6 +154,12 @@ int mbr_matches_boot_disk(const uint8_t *mbr) {
 void storage_init(void) {
     pci_scan();
 
+    if (pci_ehci_controllers != NULL) {
+        if (ehci_init() != 0) {
+            log_error("EHCI: Initialization failed!\n");
+        }
+    }
+
     if (pci_nvme_found) {
         if (nvme_init() != 0) {
             log_error("NVMe: Initialization failed!\n");
