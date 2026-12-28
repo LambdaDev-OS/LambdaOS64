@@ -688,7 +688,7 @@ void scheduler_start(void) {
 
     scheduler_init();
 
-    task_create_name(kernel_task, "SystemManager");
+    task_create_name(kernel_task, "LambdaOSVMSysMngr");
     task_create_name(SystemModuleLauncher, "SystemModuleLauncher");
     task_create_name(shell_start, "Shell");
     task_create_name(cursor_task, "Cursor");
