@@ -605,18 +605,6 @@ void shell_start() {
     }
 }
 
-void cursor_task(void) {
-    while (1) {
-        if (boot_info->video_mode == VIDEO_MODE_FB) {
-            for (int i = 0; i < 5; i++) {
-                fb_cursor_tick();
-            }
-        }
-
-        yield();
-    }
-}
-
 void tty_task(void) {
     while (1) {
         if (tty_active == true) {
@@ -691,7 +679,6 @@ void scheduler_start(void) {
     task_create_name(kernel_task, "LambdaOSVMSysMngr");
     task_create_name(SystemModuleLauncher, "SystemModuleLauncher");
     task_create_name(shell_start, "Shell");
-    task_create_name(cursor_task, "Cursor");
     task_create_name(tty_task, "TTY");
     task_create_name(log_task, "SystemLogs");
 
