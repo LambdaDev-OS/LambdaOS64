@@ -1,3 +1,4 @@
+#include "string.h"
 #include <stdint.h>
 #include <stdbool.h>
 #include <vfs.h>
@@ -141,6 +142,8 @@ void kernel(void) {
     check_video_mode();
 
     init();
+
+    
 
     scheduler_start();
 

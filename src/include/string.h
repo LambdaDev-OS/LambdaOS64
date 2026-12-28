@@ -30,5 +30,6 @@ void append_string(char *out, size_t *i, const char *s);
 void *memcpy(void* dest, const void* src, size_t n);
 void *memset(void* dest, int c, size_t n);
 void *memmove(void *dest, const void *src, size_t n);
+char *rm_quote(const char *str);
 
 #endif

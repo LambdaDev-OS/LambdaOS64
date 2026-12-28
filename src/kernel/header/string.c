@@ -1,3 +1,4 @@
+#include <heap.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <string.h>
@@ -725,8 +726,41 @@ void *memmove(void *dest, const void *src, size_t n) {
     return dest;
 }
 
-char *rm_quote(const char *str) {
-    const char len = strlen(str);
+static bool str_contains(const char *s, const char c) {
+    int p = 0;
+    while (s[p] != '\0') {
+        if (s[p] == c) {
+            return true;
+        }
+        p++;
+    }
 
-    return str;
+    return false;
+}
+
+char *rm_quote(const char *str) {
+    if (!str_contains(str, '"')) {
+        return str;
+    }
+
+    const char len = strlen(str);
+    char *out = kcalloc(len - 1, sizeof(char));
+    int p = 0;
+
+    while (str[p] != '\0') {
+        if (str[p] == '"') {
+            p++;
+            break;
+        }
+        p++;
+    }
+
+    for (int i = 0; i < len ; i++) {
+        out[i] = str[p++];
+        if (str[p] == '"') {
+            break;
+        }
+    }
+
+    return out;
 }

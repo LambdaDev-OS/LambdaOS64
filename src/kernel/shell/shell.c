@@ -1062,7 +1062,8 @@ void shell_run(void) {
         } else if (strcmp(input, "clear") == 0) {
             tty_clear(terminal);
         } else if (strncmp(input, "echo ", 5) == 0) {
-            vfs_write(tty1, input + 5, strlen(input + 5));
+            const char *out = rm_quote(input + 5);
+            vfs_write(tty1, out, strlen(out));
             vfs_write(tty1, "\n", 1);
         } else if (strcmp(input, "ls") == 0) {
             vfs_node_t *cwd = vfs_get_cwd();
