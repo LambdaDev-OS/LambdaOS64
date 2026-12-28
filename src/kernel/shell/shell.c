@@ -895,6 +895,8 @@ void shell_view(vfs_node_t *tty, const char *path) {
     while ((bytes = vfs_read(file, buffer, sizeof(buffer))) > 0) {
         vfs_write(tty, buffer, bytes);
     }
+
+    vfs_write(tty, WHITE, sizeof(WHITE));
 }
 
 void shell_create_file(vfs_node_t *tty, char *path, char *text) {

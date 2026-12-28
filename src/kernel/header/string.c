@@ -110,22 +110,30 @@ void ftoa(double value, char* buffer, int precision) {
 int memcmp(const void* s1, const void* s2, size_t n) {
     const unsigned char* a = s1;
     const unsigned char* b = s2;
+
     for (size_t i = 0; i < n; i++) {
-        if (a[i] != b[i]) return a[i] - b[i];
+        if (a[i] != b[i]) {
+            return a[i] - b[i];
+        }
     }
     return 0;
 }
 
-void* memcpy(void* dest, const void* src, size_t n) {
+void *memcpy(void *dest, const void *src, size_t n) {
     unsigned char* d = dest;
     const unsigned char* s = src;
-    for (size_t i = 0; i < n; i++) d[i] = s[i];
+
+    for (size_t i = 0; i < n; i++) {
+        d[i] = s[i];
+    }
     return dest;
 }
 
-void* memset(void* dest, int c, size_t n) {
+void *memset(void* dest, int c, size_t n) {
     unsigned char* d = dest;
-    for (size_t i = 0; i < n; i++) d[i] = (unsigned char)c;
+    for (size_t i = 0; i < n; i++) {
+        d[i] = (unsigned char)c;
+    }
     return dest;
 }
 
@@ -139,8 +147,9 @@ int strcmp(const char *a, const char *b) {
 
 int strncmp(const char *a, const char *b, int n) {
     while (n-- > 0) {
-        if (*a != *b || *a == 0 || *b == 0)
+        if (*a != *b || *a == 0 || *b == 0) {
             return *(const unsigned char*)a - *(const unsigned char*)b;
+        }
         a++;
         b++;
     }
@@ -149,50 +158,61 @@ int strncmp(const char *a, const char *b, int n) {
 
 int strlen(const char *s) {
     int n = 0;
-    while (*s++) n++;
+    while (*s++) {
+        n++;
+    }
     return n;
 }
 
-char* strcpy(char* dest, const char* src) {
+char *strcpy(char* dest, const char* src) {
     char* d = dest;
     while ((*d++ = *src++));
     return dest;
 }
 
-char* strcat(char* dest, const char* src) {
+char *strcat(char* dest, const char* src) {
     char* d = dest;
-    while (*d) d++;
+    while (*d) {
+        d++;
+    }
     while ((*d++ = *src++));
+
     return dest;
 }
 
-int strcasecmp(const char* a, const char* b) {
+int strcasecmp(const char *a, const char *b) {
     while (*a && *b) {
         char ca = (*a >= 'A' && *a <= 'Z') ? *a + 32 : *a;
         char cb = (*b >= 'A' && *b <= 'Z') ? *b + 32 : *b;
-        if (ca != cb) return ca - cb;
+        if (ca != cb) {
+            return ca - cb;
+        }
         a++; b++;
     }
     return *a - *b;
 }
 
 char* strdup(const char* s) {
-    if (!s) return NULL;
+    if (!s) {
+        return NULL;
+    }
 
     size_t len = strlen(s) + 1;
 
     uint64_t phys = pmm_alloc_page();
-    if (!phys) return NULL;
 
-    char* out = (char*)(HHDM_BASE + phys);
+    if (!phys) {
+        return NULL;
+    }
+
+    char *out = (char*)(HHDM_BASE + phys);
 
     memcpy(out, s, len);
 
     return out;
 }
 
-
-char* strtok(char* str, const char* delimiters) {
+char *strtok(char *str, const char *delimiters) {
     static char* next = NULL;
 
     if (str != NULL) {
@@ -204,16 +224,18 @@ char* strtok(char* str, const char* delimiters) {
     }
 
     while (*next) {
-        const char* d = delimiters;
+        const char *d = delimiters;
 
         while (*d) {
-            if (*next == *d)
+            if (*next == *d) {
                 break;
+            }
             d++;
         }
 
-        if (*d == '\0')
+        if (*d == '\0') {
             break;
+        }
 
         next++;
     }
@@ -223,14 +245,15 @@ char* strtok(char* str, const char* delimiters) {
         return NULL;
     }
 
-    char* token = next;
+    char *token = next;
 
     while (*next) {
         const char* d = delimiters;
 
         while (*d) {
-            if (*next == *d)
+            if (*next == *d) {
                 break;
+            }
             d++;
         }
 
@@ -247,15 +270,16 @@ char* strtok(char* str, const char* delimiters) {
     return token;
 }
 
-char *strncpy(char *dest, const char *src, size_t n)
-{
+char *strncpy(char *dest, const char *src, size_t n) {
     size_t i;
 
-    if (!dest || !src || n == 0)
+    if (!dest || !src || n == 0) {
         return dest;
+    }
 
-    for (i = 0; i < n - 1 && src[i] != '\0'; i++)
+    for (i = 0; i < n - 1 && src[i] != '\0'; i++) {
         dest[i] = src[i];
+    }
 
     dest[i] = '\0';
 
@@ -486,31 +510,12 @@ char *strchr(const char *str, int c) {
     return NULL;
 }
 
-
-#include <stdarg.h>
-#include <stddef.h>
-#include <stdint.h>
-#include <stdbool.h>
-
-static size_t str_len(const char *s) {
-    size_t n = 0;
-    while (s && s[n]) n++;
-    return n;
-}
-
 static void put_char(char *out, size_t *pos, char c) {
     out[(*pos)++] = c;
 }
 
-static size_t number_to_str(
-    uint64_t value,
-    char *buf,
-    unsigned base,
-    bool uppercase
-) {
-    const char *digits = uppercase
-        ? "0123456789ABCDEF"
-        : "0123456789abcdef";
+static size_t number_to_str(uint64_t value, char *buf, unsigned base, bool uppercase) {
+    const char *digits = uppercase ? "0123456789ABCDEF" : "0123456789abcdef";
 
     char tmp[65];
     size_t n = 0;
@@ -520,8 +525,9 @@ static size_t number_to_str(
         value /= base;
     } while (value);
 
-    for (size_t i = 0; i < n; i++)
+    for (size_t i = 0; i < n; i++) {
         buf[i] = tmp[n - i - 1];
+    }
 
     return n;
 }
@@ -590,7 +596,7 @@ int vsprintf(char *out, const char *fmt, va_list args) {
                     s = "(null)";
                 }
 
-                n = str_len(s);
+                n = strlen(s);
 
                 while (width > n) {
                     put_char(out, &pos, pad);
@@ -717,4 +723,10 @@ void *memmove(void *dest, const void *src, size_t n) {
     }
 
     return dest;
+}
+
+char *rm_quote(const char *str) {
+    const char len = strlen(str);
+
+    return str;
 }

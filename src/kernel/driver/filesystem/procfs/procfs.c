@@ -184,7 +184,54 @@ static vfs_node_t *proc_lookup(vfs_node_t *dir, const char *name) {
         return NULL;
     }
 
-    proc_node_t *internal = (proc_node_t *)dir->internal;
+    proc_node_t *internal = dir->internal;
+
+    for (vfs_node_t *child = dir->children; child; child = child->next) {
+        if (strcmp(child->name, name) == 0) {
+            return child;
+        }
+    }
+
+    if (internal->type == PROC_ROOT) {
+        uint64_t pid = 0;
+
+        if (!name[0]) {
+            return NULL;
+        }
+
+        for (size_t i = 0; name[i]; i++) {
+            if (name[i] < '0' || name[i] > '9') {
+                return NULL;
+            }
+
+            pid = pid * 10 + (name[i] - '0');
+        }
+
+        for (size_t i = 0; i < scheduler_get_task_capacity(); i++) {
+            struct task *task = scheduler_get_task(i);
+
+            if (!task || task->state == TASK_UNUSED) {
+                continue;
+            }
+
+            if (task->id == pid) {
+                vfs_node_t *node = proc_add_node(
+                    dir, name, true, PROC_TASK_DIR, task
+                );
+
+                if (!node) {
+                    return NULL;
+                }
+
+                proc_add_node(node, "status", false, PROC_TASK_STATUS, task);
+                proc_add_node(node, "cmdline", false, PROC_TASK_CMDLINE, task);
+
+                return node;
+            }
+        }
+
+        return NULL;
+    }
 
     if (internal->type != PROC_FD_DIR) {
         return NULL;
@@ -315,7 +362,7 @@ static void proc_put_octal(char *buf, size_t len, size_t *pos, uint16_t value) {
     }
 }
 
-static void proc_populate_tasks(vfs_node_t *root) {
+void proc_populate_tasks(vfs_node_t *root) {
     size_t capacity = scheduler_get_task_capacity();
     size_t count = scheduler_get_task_count();
 
@@ -641,6 +688,50 @@ void proc_populate(vfs_node_t *root) {
     }
 
     proc_add_node(self, "fd", true, PROC_FD_DIR, NULL);
+}
+
+void proc_refresh_tasks(void) {
+    if (!proc_root) {
+        return;
+    }
+
+    for (size_t i = 0; i < scheduler_get_task_capacity(); i++) {
+        struct task *task = scheduler_get_task(i);
+
+        if (!task || task->state == TASK_UNUSED) {
+            continue;
+        }
+
+        char pid[32] = {0};
+        size_t pos = 0;
+
+        proc_put_uint(pid, sizeof(pid), &pos, task->id);
+        proc_putc(pid, sizeof(pid), &pos, '\0');
+
+        bool exists = false;
+
+        for (vfs_node_t *node = proc_root->children; node; node = node->next) {
+            proc_node_t *internal = node->internal;
+
+            if (internal && internal->type == PROC_TASK_DIR && strcmp(node->name, pid) == 0) {
+                exists = true;
+                break;
+            }
+        }
+
+        if (exists) {
+            continue;
+        }
+
+        vfs_node_t *dir = proc_add_node(proc_root, pid, true, PROC_TASK_DIR, task);
+
+        if (!dir) {
+            continue;
+        }
+
+        proc_add_node(dir, "status", false, PROC_TASK_STATUS, task);
+        proc_add_node(dir, "cmdline", false, PROC_TASK_CMDLINE, task);
+    }
 }
 
 void proc_init() {

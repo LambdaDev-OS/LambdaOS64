@@ -51,6 +51,7 @@ extern char __user_text_end[];
 extern void enter_user_mode(uint64_t rip, uint64_t rsp, uint64_t kernel_stack_top) __attribute__((noreturn));
 extern void task_user_trampoline(void);
 extern void entry_usr(void);
+extern void kernel_task(void);
 
 static uint64_t scheduler_alloc_ngid(void) {
     return __atomic_fetch_add(&next_ngid, 1, __ATOMIC_RELAXED);
@@ -498,6 +499,8 @@ struct task *task_create_name(task_entry_t entry, const char *name) {
     return task;
 }
 
+extern void ata_device_init(void);
+
 struct task *task_create_user(task_entry_t entry, const char *name, uint64_t uid, uint64_t gid, uint16_t umask) {
     if (!entry) {
         return NULL;
@@ -595,70 +598,6 @@ struct task *task_create(task_entry_t entry) {
     return task_create_name(entry, "unknown");
 }
 
-void systemmanager() {
-    // Devfs
-    vfs_register(&devfs);
-    vfs_node_t *dev_dir = vfs_mkdir(vfs_root, "dev");
-    if (!dev_dir) {
-        log_error("Failed to create /dev!\n");
-        return;
-    }
-
-    if (!vfs_mount("/dev", "devfs")) {
-        log_error("Failed to mount DevFS");
-        return;
-    }
-
-    devfs_init();
-    log_kernel("DevFS mounted!\n");
-
-    // tmp fs
-    vfs_register(&ramfs_fs);
-    vfs_mkdir(vfs_root, "tmp");
-    vfs_mount("/tmp", "ramfs");
-    log_kernel("TmpFS mounted!\n");
-
-    // Root
-    vfs_register(&fat32_fs);
-
-    if (g_root_partition) {
-        char device_path_root[64];
-        snprintf(device_path_root, sizeof(device_path_root), "/dev/%s", g_root_partition->block.name);
-
-        if (fat32_mount(device_path_root, "/")) {
-            log_kernel("FAT32 mount successful!\n");
-        } else {
-            log_error("FAT32 mount failed!\n");
-        }
-    } else {
-        log_error("No root partition, FAT32 skipped!\n");
-    }
-
-    // Boot
-    vfs_mkdir(vfs_root, "boot");
-    vfs_register(&fat12_fs);
-
-    if (g_boot_partition) {
-        char device_path_boot[64];
-        snprintf(device_path_boot, sizeof(device_path_boot), "/dev/%s", g_boot_partition->block.name);
-
-        if (fat12_mount(device_path_boot, "/boot")) {
-            log_kernel("FAT12 mount successful!\n");
-        } else {
-            log_error("FAT12 mount failed!\n");
-        }
-    } else {
-        log_error("No boot partition, FAT12 skipped!\n");
-    }
-
-    proc_init();
-
-    while (1) {
-        scheduler_reap_zombies();
-        yield();
-    }
-}
-
 void shell_start() {
     while (1) {
         shell_run();
@@ -749,7 +688,7 @@ void scheduler_start(void) {
 
     scheduler_init();
 
-    task_create_name(systemmanager, "SystemManager");
+    task_create_name(kernel_task, "SystemManager");
     task_create_name(SystemModuleLauncher, "SystemModuleLauncher");
     task_create_name(shell_start, "Shell");
     task_create_name(cursor_task, "Cursor");

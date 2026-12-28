@@ -29,8 +29,9 @@ void calibrate_tsc() {
         uint8_t hi = inb(0x40);
         uint16_t val = (hi << 8) | lo;
 
-        if (val > prev)
+        if (val > prev) {
             break;
+        }
 
         prev = val;
     }

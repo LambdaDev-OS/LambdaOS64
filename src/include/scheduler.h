@@ -20,7 +20,9 @@ struct task *current_task_get(void);
 
 void register_scheduler(struct scheduler_ops *ops);
 void scheduler_tick(void);
+void yield(void);
 void scheduler_start(void);
+void scheduler_reap_zombies(void);
 
 extern void shell_run();
 extern void log_run(void);

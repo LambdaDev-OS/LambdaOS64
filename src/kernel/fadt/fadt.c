@@ -1,3 +1,4 @@
+#include "tty.h"
 #include "vfs.h"
 #include <stdint.h>
 #include <string.h>
@@ -100,6 +101,7 @@ struct FADT* get_fadt() {
 }
 
 void acpi_shutdown(void) {
+    tty_switch(0);
     kclear_screen();
     vfs_umount_all();
     log_kernel("VFS umounted!\n");

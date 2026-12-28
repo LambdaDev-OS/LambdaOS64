@@ -3,6 +3,7 @@
 #include <panic.h>
 #include <isr.h>
 #include <kprint.h>
+#include <tty.h>
 
 #define REG_R15 0
 #define REG_R14 1
@@ -35,7 +36,9 @@ static void print_address(const char* name, uint64_t addr) {
 
 __attribute__((noreturn))
 void panic_ex(const char* msg, uint64_t vector, uint64_t error_code, struct isr_frame* f) {
-    // kclear_screen();
+    tty_switch(0);
+
+    kclear_screen();
     log_error("KERNEL PANIC!\n\n");
 
     print_address("INT", (unsigned)vector);
