@@ -896,7 +896,8 @@ void shell_view(vfs_node_t *tty, const char *path) {
         vfs_write(tty, buffer, bytes);
     }
 
-    vfs_write(tty, WHITE, sizeof(WHITE));
+    uint8_t color = 0x08;
+    vfs_write(tty, &color, sizeof(color));
 }
 
 void shell_create_file(vfs_node_t *tty, char *path, char *text) {

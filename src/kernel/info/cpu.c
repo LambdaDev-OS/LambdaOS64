@@ -21,12 +21,7 @@ void cpu_vendor(char* out) {
 void cpu_brand(char* out) {
     uint32_t max;
 
-    __asm__ volatile(
-        "cpuid"
-        : "=a"(max)
-        : "a"(0x80000000)
-        : "ebx", "ecx", "edx"
-    );
+    __asm__ volatile("cpuid" : "=a"(max) : "a"(0x80000000) : "ebx", "ecx", "edx");
 
     if (max < 0x80000004) {
         out[0] = 0;
@@ -36,11 +31,7 @@ void cpu_brand(char* out) {
     uint32_t regs[4];
 
     for (int i = 0; i < 3; i++) {
-        __asm__ volatile(
-            "cpuid"
-            : "=a"(regs[0]), "=b"(regs[1]), "=c"(regs[2]), "=d"(regs[3])
-            : "a"(0x80000002 + i)
-        );
+        __asm__ volatile("cpuid" : "=a"(regs[0]), "=b"(regs[1]), "=c"(regs[2]), "=d"(regs[3]) : "a"(0x80000002 + i));
 
         memcpy(out + i * 16 + 0, &regs[0], 4);
         memcpy(out + i * 16 + 4, &regs[1], 4);
@@ -54,12 +45,20 @@ void cpu_brand(char* out) {
 void cpuid(uint32_t leaf, uint32_t subleaf, uint32_t *eax, uint32_t *ebx, uint32_t* ecx, uint32_t* edx) {
     uint32_t a, b, c, d;
 
-    __asm__ volatile ("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(leaf), "c"(subleaf));
+    __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(leaf), "c"(subleaf));
 
-    if (eax) * eax = a;
-    if (ebx) * ebx = b;
-    if (ecx) * ecx = c;
-    if (edx) * edx = d; 
+    if (eax) {
+        *eax = a;
+    }
+    if (ebx) {
+        *ebx = b;
+    }
+    if (ecx) {
+        *ecx = c;
+    }
+    if (edx) {
+        *edx = d;
+    } 
 }
 
 uint32_t cpuid_max_leaf(void) {

@@ -400,13 +400,13 @@ static size_t proc_meminfo(char *buf, size_t len) {
     uint64_t total_mb = get_memory_mb();
     uint64_t total_kb = total_mb * 1024;
 
-    uint64_t heap_used = heap_used;
-    uint64_t heap_size = heap_size;
+    uint64_t used_bytes = heap_used();
+    uint64_t total_heap_bytes = heap_size();
+    uint64_t free_bytes = heap_free();
 
-    uint64_t used_kb = heap_used / 1024;
-    uint64_t heap_kb = heap_size / 1024;
-
-    uint64_t free_kb = 0;
+    uint64_t used_kb = used_bytes / 1024;
+    uint64_t heap_kb = total_heap_bytes / 1024;
+    uint64_t free_kb = free_bytes / 1024;
 
     if (heap_kb > used_kb) {
         free_kb = heap_kb - used_kb;
