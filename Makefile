@@ -71,6 +71,7 @@ KERNEL_C_FILES = \
 	src/kernel/arch/x86_64/irq/irq_ahci.c \
 	src/kernel/arch/x86_64/irq/irq_ehci.c \
 	src/kernel/driver/ehci/ehci.c \
+	src/kernel/driver/ehci/usb_storage.c \
 	src/kernel/usr/entry.c
 
 KERNEL_ASM_FILES = \

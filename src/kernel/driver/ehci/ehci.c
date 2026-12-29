@@ -137,6 +137,7 @@ static int ehci_handoff(ehci_controller_t *controller) {
         eecp = next;
     }
 
+    pci_write_dword(controller->pci_device->bus, controller->pci_device->slot, controller->pci_device->func, eecp + 4, 0);
     return 0;
 }
 
@@ -298,6 +299,10 @@ int ehci_init(void) {
 
         tail = controller;
         ehci_controller_count++;
+
+        if (usb_storage_attach(controller) != 0) {
+            log_error("EHCI: USB setup failed!\n");
+        }
 
         log_kernel("EHCI: Controller initialized at %02x:%02x.%u " "MMIO: %llx IRQ: %u\n", pci->bus, pci->slot, pci->func, controller->mmio_base, controller->irq_line);
     }
