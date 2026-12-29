@@ -289,7 +289,7 @@ void partition_mark_root(void) {
     for (partition_device_t *part = g_partitions; part; part = part->next) {
         if (part->filesystem == FS_FAT32 && part->parent == g_boot_partition->parent) {
             g_root_partition = part;
-            log_kernel("Root partition marked: %s\n", part->block.name);
+            log_kernel("Root partition marked: %s -> %s\n", part->block.name, filesystem_get_name(part->filesystem));
             return;
         }
     }
