@@ -14,7 +14,7 @@ void irq0_handler(void) {
         fb_cursor_tick();
     }
 
-    proc_refresh_tasks();
+    
 
     scheduler_tick();
 }

@@ -605,16 +605,6 @@ void shell_start() {
     }
 }
 
-void tty_task(void) {
-    while (1) {
-        if (tty_active == true) {
-            tty_proccess_pending_switch();
-        }
-
-        yield();
-    }
-}
-
 void log_task(void) {
     log_run();
 
@@ -679,7 +669,6 @@ void scheduler_start(void) {
     task_create_name(kernel_task, "LambdaOSVMSysMngr");
     task_create_name(SystemModuleLauncher, "SystemModuleLauncher");
     task_create_name(shell_start, "Shell");
-    task_create_name(tty_task, "TTY");
     task_create_name(log_task, "SystemLogs");
 
     struct task *user = task_create_user(entry_usr, "UserSpace", 1000, 1000, 0022);

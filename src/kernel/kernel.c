@@ -22,6 +22,7 @@
 #include <fat32.h>
 #include <partition.h>
 #include <scheduler.h>
+#include <config_kernel.h>
 
 vfs_node_t *vfs_cwd;
 
@@ -126,6 +127,12 @@ void kernel_task() {
     while (1) {
         scheduler_reap_zombies();
 
+        proc_refresh_tasks();
+
+        if (tty_active == true) {
+            tty_proccess_pending_switch();
+        }
+
         yield();
     }
 }
@@ -142,8 +149,6 @@ void kernel(void) {
     check_video_mode();
 
     init();
-
-    
 
     scheduler_start();
 

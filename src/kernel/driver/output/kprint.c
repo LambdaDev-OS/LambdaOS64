@@ -19,6 +19,8 @@
 #define BOOT_INFO_ADDR 0x3000
 #define EARLY_LOG_SIZE 16384
 
+#define  ENABLE_SERIAL_LOGGING false
+
 static spinlock_t kprint_lock = SPINLOCK_INIT;
 
 static char early_log[EARLY_LOG_SIZE];
@@ -174,7 +176,9 @@ void kprint(const char *s) {
 }
 
 void check_video_mode(void) {
-    serial_init(); // Optional 
+    if (ENABLE_SERIAL_LOGGING) {
+        serial_init(); // Optional
+    }
 
     if (boot_info->video_mode == VIDEO_MODE_FB) {
         fb_init();

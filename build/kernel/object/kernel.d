@@ -6,7 +6,8 @@ build/kernel/object/kernel.o: src/kernel/kernel.c src/include/string.h \
  src/include/ata.h src/include/ahci.h src/include/mem.h src/include/pmm.h \
  src/include/bootinfo.h src/include/serial.h src/include/scheduler.h \
  src/include/devfs.h src/include/ramfs.h src/include/proc.h \
- src/include/fat12.h src/include/fat32.h src/include/partition.h
+ src/include/fat12.h src/include/fat32.h src/include/partition.h \
+ src/include/config_kernel.h
 src/include/string.h:
 src/include/vfs.h:
 src/include/heap.h:
@@ -34,3 +35,4 @@ src/include/proc.h:
 src/include/fat12.h:
 src/include/fat32.h:
 src/include/partition.h:
+src/include/config_kernel.h:
