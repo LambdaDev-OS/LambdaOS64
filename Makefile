@@ -188,7 +188,7 @@ nvme:
 	qemu-system-x86_64 -machine q35 -m 500M -serial stdio -drive file=build/fat.img,format=raw,if=none,id=nvm0 -device nvme,drive=nvm0,serial=lambda0,bootindex=0
 
 ehci:
-	qemu-system-x86_64 -machine q35 -m 500M -serial stdio -cdrom build/lambdaos.iso -boot d -device ich9-usb-ehci1,id=ehci
+	qemu-system-x86_64 -machine q35 -m 500M -serial stdio -device ich9-usb-ehci1,id=ehci -drive if=none,id=usbdisk,format=raw,readonly=on,file=build/lambdaos.iso -device usb-storage,bus=ehci.0,drive=usbdisk,bootindex=1 
 
 update:
 	git add .

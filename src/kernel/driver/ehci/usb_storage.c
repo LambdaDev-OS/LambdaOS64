@@ -371,7 +371,7 @@ static void usb_enumerate(ehci_t *hc) {
     uint8_t desc[18] = {0};
 
     if (usb_control(dev, 0x80, 6, 0x0100, 0, desc, 8) != 0 ||
-        usb_control(dev, 0x00, 5, hc->next_address, 0, 0, 0) != 0) {     // SET_ADDRESS
+        usb_control(dev, 0x00, 5, hc->next_address, 0, 0, 0) != 0) {
         goto drop;
     }
 
@@ -440,7 +440,7 @@ static void ehci_port(ehci_t *hc, uint32_t port) {
         return;
     }
 
-    if (((status >> 10) & 3) == 1) {                    // Low Speed
+    if (((status >> 10) & 3) == 1) {
         op_write(hc, reg, (status & ~PORT_W1C) | PORT_OWNER);
         return;
     }
@@ -456,7 +456,7 @@ static void ehci_port(ehci_t *hc, uint32_t port) {
     delay_ms(10);
     status = op_read(hc, reg);
 
-    if (!(status & PORT_ENABLED)) {                     // Full Speed
+    if (!(status & PORT_ENABLED)) {
         op_write(hc, reg, (status & ~PORT_W1C) | PORT_OWNER);
         return;
     }
