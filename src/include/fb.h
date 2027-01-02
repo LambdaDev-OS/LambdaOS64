@@ -32,7 +32,7 @@ typedef struct {
 typedef struct {
     fb_device_mode_t mode;
 
-    char *text_buffer;
+    uint16_t *text_buffer;
     uint32_t cols;
     uint32_t rows;
 } fb_device_t;
