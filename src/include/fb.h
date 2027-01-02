@@ -37,6 +37,12 @@ typedef struct {
     uint32_t rows;
 } fb_device_t;
 
+typedef struct {
+    uint32_t x;
+    uint32_t y;
+    uint32_t color;
+} fb_pixel_t;
+
 extern fb_device_t fb_device;
 
 extern FBInfo fb;
