@@ -443,7 +443,7 @@ size_t fb_device_write(vfs_node_t *node, const void *buf, size_t len) {
     }
 
     devfs_device_t *device = (devfs_device_t *)node->internal;
-    
+
     if (!device || !device->private_data) {
         return 0;
     }
@@ -463,7 +463,8 @@ size_t fb_device_write(vfs_node_t *node, const void *buf, size_t len) {
 
         memcpy(fbdev->text_buffer, buf, len);
 
-        volatile uint16_t *vga = (volatile uint16_t *)0xB8000;
+        volatile uint16_t *vga = (volatile uint16_t*)0xB8000;
+
         size_t cells = (len + sizeof(uint16_t) - 1) / sizeof(uint16_t);
 
         for (size_t i = 0; i < cells; i++) {
@@ -478,6 +479,31 @@ size_t fb_device_write(vfs_node_t *node, const void *buf, size_t len) {
             return 0;
         }
 
+        if (len == sizeof(fb_pixel_t)) {
+            fb_pixel_t pixel;
+            memcpy(&pixel, buf, sizeof(fb_pixel_t));
+
+            if (pixel.magic == FB_PIXEL_MAGIC) {
+                if (pixel.x >= fb.width || pixel.y >= fb.height) {
+                    return 0;
+                }
+
+                if (fb.bpp != 16 &&
+                    fb.bpp != 24 &&
+                    fb.bpp != 32) {
+                    return 0;
+                }
+
+                fb_putpixel(
+                    (int)pixel.x,
+                    (int)pixel.y,
+                    pixel.color
+                );
+
+                return sizeof(fb_pixel_t);
+            }
+        }
+
         size_t fb_size = (size_t)fb.pitch * fb.height;
 
         if (len > fb_size) {
@@ -485,6 +511,7 @@ size_t fb_device_write(vfs_node_t *node, const void *buf, size_t len) {
         }
 
         memcpy((void *)fb.base, buf, len);
+
         return len;
     }
 

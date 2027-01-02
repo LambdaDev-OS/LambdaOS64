@@ -9,6 +9,8 @@
 #define CURSOR_WIDTH 2
 #define CURSOR_HEIGHT 16
 
+#define FB_PIXEL_MAGIC 0x46504258u
+
 typedef struct vfs_node vfs_node_t;
 
 typedef enum {
@@ -38,6 +40,7 @@ typedef struct {
 } fb_device_t;
 
 typedef struct {
+    uint32_t magic;
     uint32_t x;
     uint32_t y;
     uint32_t color;
