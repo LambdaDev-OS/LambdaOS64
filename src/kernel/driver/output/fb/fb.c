@@ -443,31 +443,19 @@ size_t fb_device_write(vfs_node_t *node, const void *buf, size_t len) {
     }
 
     devfs_device_t *device = (devfs_device_t *)node->internal;
-
+    
     if (!device || !device->private_data) {
         return 0;
     }
 
     fb_device_t *fbdev = (fb_device_t *)device->private_data;
 
-    if (fbdev->mode == FB_DEVICE_FRAMEBUFFER) {
-        size_t fb_size = (size_t)fb.pitch * fb.height;
-
-        if (len > fb_size) {
-            len = fb_size;
-        }
-
-        const uint8_t *src = buf;
-
-        for (size_t i = 0; i < len; i++) {
-            fb.base[i] = src[i];
-        }
-
-        return len;
-    }
-
     if (fbdev->mode == FB_DEVICE_TEXT) {
-        size_t text_size = 80 * 25;
+        if (!fbdev->text_buffer) {
+            return 0;
+        }
+
+        size_t text_size = 80 * 25 * sizeof(uint16_t);
 
         if (len > text_size) {
             len = text_size;
@@ -475,6 +463,28 @@ size_t fb_device_write(vfs_node_t *node, const void *buf, size_t len) {
 
         memcpy(fbdev->text_buffer, buf, len);
 
+        volatile uint16_t *vga = (volatile uint16_t *)0xB8000;
+        size_t cells = (len + sizeof(uint16_t) - 1) / sizeof(uint16_t);
+
+        for (size_t i = 0; i < cells; i++) {
+            vga[i] = fbdev->text_buffer[i];
+        }
+
+        return len;
+    }
+
+    if (fbdev->mode == FB_DEVICE_FRAMEBUFFER) {
+        if (!fb.base) {
+            return 0;
+        }
+
+        size_t fb_size = (size_t)fb.pitch * fb.height;
+
+        if (len > fb_size) {
+            len = fb_size;
+        }
+
+        memcpy((void *)fb.base, buf, len);
         return len;
     }
 
