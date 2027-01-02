@@ -108,7 +108,11 @@ bootloader:
 
 	@echo "Compiling UEFI Bootloader"
  
-	$(UEFI_CC) $(UEFI_CFLAGS) -c src/bootloader/efi/efi.c -o build/bootloader/object/efi.o
+	$(UEFI_CC) $(UEFI_CFLAGS) -c src/bootloader/efi/main.c -o build/bootloader/object/main.o
+	$(UEFI_CC) $(UEFI_CFLAGS) -c src/bootloader/efi/elf.c -o build/bootloader/object/elf.o
+	$(UEFI_CC) $(UEFI_CFLAGS) -c src/bootloader/efi/paging.c -o build/bootloader/object/paging.o
+	$(UEFI_CC) $(UEFI_CFLAGS) -c src/bootloader/efi/memory.c -o build/bootloader/object/memory.o
+	$(UEFI_CC) $(UEFI_CFLAGS) -c src/bootloader/efi/bootinfo.c -o build/bootloader/object/bootinfo.o
 	$(UEFI_CC) $(UEFI_CFLAGS) -c src/bootloader/efi/gopefi.c -o build/bootloader/object/gopefi.o
 	$(UEFI_CC) $(UEFI_CFLAGS) -c src/bootloader/efi/string.c -o build/bootloader/object/string.o
 	$(UEFI_CC) $(UEFI_CFLAGS) -c src/bootloader/efi/uefi_fs.c -o build/bootloader/object/uefi_fs.o
@@ -116,7 +120,11 @@ bootloader:
  
 	$(UEFI_CC) $(UEFI_LDFLAGS) \
 	  build/bootloader/object/entry.o \
-	  build/bootloader/object/efi.o \
+	  build/bootloader/object/main.o \
+	  build/bootloader/object/elf.o \
+	  build/bootloader/object/paging.o \
+	  build/bootloader/object/memory.o \
+	  build/bootloader/object/bootinfo.o \
 	  build/bootloader/object/gopefi.o \
 	  build/bootloader/object/string.o \
 	  build/bootloader/object/uefi_fs.o \
