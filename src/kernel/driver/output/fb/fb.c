@@ -380,13 +380,15 @@ void fb_device_init(void) {
         fb_device.cols = 80;
         fb_device.rows = 25;
 
-        fb_device.text_buffer = kmalloc(80 * 25);
+        fb_device.text_buffer = kmalloc(80 * 25 * sizeof(uint16_t));
 
         if (!fb_device.text_buffer) {
             return;
         }
 
-        memset(fb_device.text_buffer, ' ', 80 * 25);
+        for (size_t i = 0; i < 80 * 25; i++) {
+            fb_device.text_buffer[i] = (uint16_t)0x0720;
+        }
     }
 }
 
