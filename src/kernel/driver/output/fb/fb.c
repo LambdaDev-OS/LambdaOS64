@@ -393,25 +393,48 @@ void fb_device_init(void) {
 }
 
 size_t fb_device_read(vfs_node_t *node, void *buf, size_t len) {
-    (void)node;
-
-    if (!buf || !fb.base || len == 0) {
+    if (!node || !buf || len == 0) {
         return 0;
     }
 
-    size_t fb_size = (size_t)fb.pitch * fb.height;
-
-    if (len > fb_size) {
-        len = fb_size;
+    devfs_device_t *device = (devfs_device_t *)node->internal;
+    if (!device || !device->private_data) {
+        return 0;
     }
 
-    uint8_t *dst = buf;
+    fb_device_t *fbdev = (fb_device_t *)device->private_data;
 
-    for (size_t i = 0; i < len; i++) {
-        dst[i] = fb.base[i];
+    if (fbdev->mode == FB_DEVICE_TEXT) {
+        if (!fbdev->text_buffer) {
+            return 0;
+        }
+
+        size_t text_size = 80 * 25 * sizeof(uint16_t);
+
+        if (len > text_size) {
+            len = text_size;
+        }
+
+        memcpy(buf, fbdev->text_buffer, len);
+        return len;
     }
 
-    return len;
+    if (fbdev->mode == FB_DEVICE_FRAMEBUFFER) {
+        if (!fb.base) {
+            return 0;
+        }
+
+        size_t fb_size = (size_t)fb.pitch * fb.height;
+
+        if (len > fb_size) {
+            len = fb_size;
+        }
+
+        memcpy(buf, (const void *)fb.base, len);
+        return len;
+    }
+
+    return 0;
 }
 
 size_t fb_device_write(vfs_node_t *node, const void *buf, size_t len) {
